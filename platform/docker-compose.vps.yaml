@@ -249,6 +249,14 @@ services:
       orchestration:
         condition: service_healthy
 
+  idp-studio: # IDP building block UI (services/idp-studio). Preview: static UI, actions inactive.
+    <<: *common
+    build: ./services/idp-studio
+    image: idp-studio:local
+    container_name: idp-studio
+    env_file: []
+    networks: [camunda-platform]
+
   tunnel: # dials out to Cloudflare; routes hostname -> service are managed in Cloudflare (cf.sh routes)
     <<: *common
     image: cloudflare/cloudflared:latest

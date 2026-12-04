@@ -51,7 +51,7 @@ ENV_TMP=$(mktemp); trap 'rm -f "$ENV_TMP"' EXIT
 echo "==> syncing platform/ to $HOST:$REMOTE"
 ssh "$HOST" "mkdir -p $REMOTE"
 rsync -az --delete --exclude .env --exclude camunda-data/ "$ROOT/platform/" "$HOST:$REMOTE/"
-rsync -az --delete --exclude state/ --exclude node_modules/ "$ROOT/services/" "$HOST:$REMOTE/services/"
+rsync -az --delete --exclude state/ --exclude node_modules/ --exclude dist/ "$ROOT/services/" "$HOST:$REMOTE/services/"
 scp -q "$ENV_TMP" "$HOST:$REMOTE/.env"
 ssh "$HOST" "chmod 600 $REMOTE/.env"
 

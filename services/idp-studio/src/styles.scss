@@ -1,0 +1,29 @@
+@use '@carbon/react';
+
+body { margin: 0; background: #f4f4f4; }
+
+.idp-content { padding: 4rem 2rem 3rem; max-width: 1440px; margin: 0 auto; }
+.idp-header-tag { margin-left: 0.5rem; align-self: center; }
+.idp-title { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }
+.idp-title h2 { font-size: 1.75rem; font-weight: 400; margin: 0 0 0.25rem; }
+.idp-tags { margin-top: 0.5rem; }
+.idp-actions { display: flex; gap: 0.5rem; }
+.idp-muted { color: #6f6f6f; font-size: 0.875rem; }
+.idp-banner { max-width: none; }
+.idp-grid { margin: 0; padding: 0; }
+.idp-doc { display: inline-flex; align-items: center; gap: 0.5rem; }
+.idp-prompt { color: #525252; font-size: 0.8125rem; max-width: 28rem; }
+.idp-result { background: #fff; }
+.idp-docview {
+  height: 180px; border: 1px dashed #c6c6c6; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; color: #8d8d8d; background: #fafafa;
+  p { margin: 0.25rem 0 0; }
+}
+.idp-sample { opacity: 0.7; }
+.idp-sample h4, .idp-h4 { font-size: 0.875rem; font-weight: 600; margin: 0 0 0.5rem; }
+.idp-sample dl { margin: 0; }
+.idp-kv { display: flex; justify-content: space-between; align-items: center; padding: 0.3rem 0; border-bottom: 1px solid #e0e0e0; }
+.idp-kv dt code { font-size: 0.8125rem; }
+.idp-kv dd { margin: 0; display: flex; align-items: center; gap: 0.25rem; font-size: 0.875rem; }
+.idp-steps { padding-left: 1.25rem; li { margin: 0.25rem 0; } }
+.cds--tab-content { padding: 1.5rem 0 0; }
