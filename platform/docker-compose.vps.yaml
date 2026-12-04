@@ -60,12 +60,12 @@ services:
       - connector-secrets.txt
       - path: .env
         required: true
+      # Connector secrets ({{secrets.NAME}} in templates) = env CONNECTORS_SECRET_<NAME>.
+      # Separate file so changing them recreates only this container (deploy.sh writes it from .creds).
+      - path: .env.connectors
+        required: false
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx512m"
-      # Connector secrets ({{secrets.NAME}} in templates) = env CONNECTORS_SECRET_<NAME>.
-      # Hub IDP "OpenAI compatible" provider reads these two. Values live in .creds/.env.platform.
-      CONNECTORS_SECRET_IDP_OPENAI_COMPATIBLE_ENDPOINT: ${IDP_OPENAI_COMPATIBLE_ENDPOINT:-}
-      CONNECTORS_SECRET_IDP_OPENAI_COMPATIBLE_HEADERS: ${IDP_OPENAI_COMPATIBLE_HEADERS:-}
     healthcheck:
       test: ["CMD-SHELL", "wget -q --spider http://localhost:8080/actuator/health/readiness"]
       interval: 30s

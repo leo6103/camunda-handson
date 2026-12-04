@@ -44,15 +44,17 @@ ENV_TMP=$(mktemp); trap 'rm -f "$ENV_TMP"' EXIT
   echo "HOST=camunda.leo6103.com"
   echo "KEYCLOAK_HOST=keycloak"
   echo "HUB_MAIL_FROM_ADDRESS=noreply@leo6103.com"
-  grep -vE '^\s*(#|$)' "$CREDS"
+  grep -vE '^\s*(#|$)' "$CREDS" | grep -v '^IDP_'
   grep -E '^TUNNEL_TOKEN=' "$ROOT/.creds/.env.tunnel.camunda-hetzner"
 } > "$ENV_TMP"
 
 echo "==> syncing platform/ to $HOST:$REMOTE"
 ssh "$HOST" "mkdir -p $REMOTE"
-rsync -az --delete --exclude .env --exclude camunda-data/ "$ROOT/platform/" "$HOST:$REMOTE/"
+rsync -az --delete --exclude .env --exclude .env.connectors --exclude camunda-data/ "$ROOT/platform/" "$HOST:$REMOTE/"
 rsync -az --delete --exclude state/ --exclude node_modules/ --exclude dist/ "$ROOT/services/" "$HOST:$REMOTE/services/"
 scp -q "$ENV_TMP" "$HOST:$REMOTE/.env"
+# Connector secrets: IDP_* in .creds/.env.platform -> CONNECTORS_SECRET_IDP_* (only the connectors container reads this file)
+{ grep -E '^IDP_[A-Z_]+=.' "$CREDS" || true; } | sed 's/^/CONNECTORS_SECRET_/' | ssh "$HOST" "cat > $REMOTE/.env.connectors && chmod 600 $REMOTE/.env.connectors"
 ssh "$HOST" "chmod 600 $REMOTE/.env"
 
 C="cd $REMOTE && docker compose -f docker-compose.vps.yaml"

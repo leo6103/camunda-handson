@@ -42,7 +42,14 @@ export class WorkerFleet {
         this.#consecutivePollErrors++;
         inc('camunda_poll_errors_total', { type });
         const wait = Math.min(30_000, 500 * 2 ** Math.min(this.#consecutivePollErrors, 6)) * (0.5 + Math.random());
-        log.error(`poll ${type} failed (${this.#consecutivePollErrors}x): ${err.message} — retrying in ${Math.round(wait)}ms`);
+        const cause = err.cause?.code ?? err.cause?.message ?? '';
+        log.error(`poll ${type} failed (${this.#consecutivePollErrors}x): ${err.message}${cause ? ` (${cause})` : ''} — retrying in ${Math.round(wait)}ms`);
+        // Stale keep-alive sockets can outlive a recreated orchestration container and never recover.
+        // After this many failures in a row, exit and let the container restart policy start us clean.
+        if (this.#consecutivePollErrors >= Number(process.env.WORKER_EXIT_AFTER_POLL_ERRORS ?? 20)) {
+          log.error('too many consecutive poll errors, exiting so the container restarts');
+          process.exit(1);
+        }
         await sleep(wait);
         continue;
       }

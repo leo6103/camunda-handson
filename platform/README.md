@@ -40,7 +40,9 @@ What the VPS file changes vs `docker-compose-full.yaml`:
 - Browser URLs in `.hub/`, `.identity/`, `.orchestration/` rewritten to the `camunda-*.leo6103.com` hostnames.
 - Identity does **not** mount the `identity-hub-config` from `docker-compose-hub.yaml`: it redefines the
   `orchestration` client as M2M and breaks the Operate/Tasklist browser login (`Standard flow is disabled`).
-- Secrets: `.creds/.env.platform` (generated on first deploy). Login user `demo`, password `DEMO_USER_PASSWORD`.
+- Secrets: `.creds/.env.platform` (generated on first deploy). Lines starting `IDP_` are connector secrets:
+  deploy.sh writes them as `CONNECTORS_SECRET_IDP_*` into `.env.connectors`, read only by `connectors`,
+  so changing them restarts only that container (changing the shared `.env` recreates the whole stack). Login user `demo`, password `DEMO_USER_PASSWORD`.
 - Mailpit is not routed publicly (it shows every mail Hub sends). Open it with
   `ssh -L 8025:localhost:8025 leo-hetzner-vps-01` + `docker exec`… or re-add the route behind Cloudflare Access.
 
