@@ -16,7 +16,7 @@ camunda:
   connector:
     secretprovider:
       environment:
-        prefix: "CONNECTORS_SECRET"
+        prefix: "CONNECTORS_SECRET_"  # name = prefix + secret, no separator added (EnvironmentSecretProvider)
 
 management:
   endpoints:
