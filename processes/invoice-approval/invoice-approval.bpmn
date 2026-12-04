@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"
+                  xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  id="Definitions_InvoiceApproval"
+                  targetNamespace="http://bpmn.io/schema/bpmn"
+                  exporter="camunda-handson" exporterVersion="1.0"
+                  modeler:executionPlatform="Camunda Cloud" modeler:executionPlatformVersion="8.10.0">
+
+  <bpmn:error id="Error_ExtractionFailed" name="Extraction failed" errorCode="EXTRACTION_FAILED" />
+
+  <bpmn:process id="invoice-approval" name="Invoice approval" isExecutable="true">
+    <bpmn:documentation>Supplier invoice arrives as a document, the published Hub IDP template "Invoice header fields" extracts invoiceNumber and totalAmount, a DMN picks the approval route, a person approves when the amount needs it, and the invoice is posted to the ERP or the supplier is told it was rejected.</bpmn:documentation>
+
+    <bpmn:startEvent id="Start_InvoiceReceived" name="Invoice received">
+      <bpmn:outgoing>Flow_ToExtract</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <!-- The Hub IDP template "Invoice header fields" v1, applied as-is (only the inputs whose
+         conditions are active for extractor=pdfBox and ai=openAi are kept). -->
+    <bpmn:serviceTask id="Task_ExtractHeader" name="Extract invoice header"
+                      zeebe:modelerTemplate="idp-unstructured-extraction-connector-fc0c7ac0-7ba4-41ac-9992-738a36607662"
+                      zeebe:modelerTemplateVersion="1">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="io.camunda:idp-unstructured-connector-template:1" retries="3" />
+        <zeebe:ioMapping>
+          <zeebe:input source="=[{&#34;name&#34;: &#34;invoiceNumber&#34;, &#34;prompt&#34;: &#34;The invoice number, labelled Invoice No.&#34;}, {&#34;name&#34;: &#34;totalAmount&#34;, &#34;prompt&#34;: &#34;Grand total including tax, number only&#34;}]" target="input.taxonomyItems" />
+          <zeebe:input source="={&#34;modelId&#34;: &#34;gpt-4.1&#34;, &#34;maxTokens&#34;: 512}" target="input.converseData" />
+          <zeebe:input source="=document" target="input.document" />
+          <zeebe:input source="pdfBox" target="extractor.type" />
+          <zeebe:input source="openAi" target="ai.type" />
+          <zeebe:input source="{{secrets.IDP_OPENAI_COMPATIBLE_ENDPOINT}}" target="ai.openAiEndpoint" />
+          <zeebe:input source="{{secrets.IDP_OPENAI_COMPATIBLE_HEADERS}}" target="ai.openAiHeaders" />
+        </zeebe:ioMapping>
+        <zeebe:taskHeaders>
+          <zeebe:header key="elementTemplateVersion" value="2" />
+          <zeebe:header key="elementTemplateId" value="io.camunda.connector.IdpUnstructuredExtractionOutBoundTemplate.v1" />
+          <zeebe:header key="resultExpression" value="={invoiceNumber: extractedFields.invoiceNumber, totalAmount: if extractedFields.totalAmount = null then null else if extractedFields.totalAmount instance of number then extractedFields.totalAmount else number(replace(string(extractedFields.totalAmount), &#34;[^0-9.]&#34;, &#34;&#34;)), extraction: extractedFields}" />
+          <zeebe:header key="errorExpression" value="=if error = null then null else bpmnError(&#34;EXTRACTION_FAILED&#34;, error.message, {extractionError: error.message})" />
+          <zeebe:header key="retryBackoff" value="PT5S" />
+        </zeebe:taskHeaders>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_ToExtract</bpmn:incoming>
+      <bpmn:outgoing>Flow_ToHeaderComplete</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:boundaryEvent id="Boundary_ExtractionFailed" name="Extraction failed" attachedToRef="Task_ExtractHeader">
+      <bpmn:extensionElements>
+        <!-- Job error variables land on the catch event only; this output lifts the reason to the
+             process so the clerk's form can show it. -->
+        <zeebe:ioMapping>
+          <zeebe:output source="=extractionError" target="extractionError" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:outgoing>Flow_FailedToManual</bpmn:outgoing>
+      <bpmn:errorEventDefinition id="ErrorDef_ExtractionFailed" errorRef="Error_ExtractionFailed" />
+    </bpmn:boundaryEvent>
+
+    <bpmn:exclusiveGateway id="Gateway_HeaderComplete" name="Header complete?" default="Flow_Incomplete">
+      <bpmn:incoming>Flow_ToHeaderComplete</bpmn:incoming>
+      <bpmn:outgoing>Flow_Complete</bpmn:outgoing>
+      <bpmn:outgoing>Flow_Incomplete</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:userTask id="Task_CompleteData" name="Complete invoice data">
+      <bpmn:extensionElements>
+        <zeebe:userTask />
+        <zeebe:formDefinition formId="invoice-data-form" />
+        <zeebe:assignmentDefinition candidateGroups="accounts-payable" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_Incomplete</bpmn:incoming>
+      <bpmn:incoming>Flow_FailedToManual</bpmn:incoming>
+      <bpmn:outgoing>Flow_ManualToDecide</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:businessRuleTask id="Task_DecideRoute" name="Decide approval route">
+      <bpmn:extensionElements>
+        <zeebe:calledDecision decisionId="invoice-approval-route" resultVariable="decision" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_Complete</bpmn:incoming>
+      <bpmn:incoming>Flow_ManualToDecide</bpmn:incoming>
+      <bpmn:outgoing>Flow_ToRoute</bpmn:outgoing>
+    </bpmn:businessRuleTask>
+
+    <bpmn:exclusiveGateway id="Gateway_Route" name="Route?" default="Flow_NeedsApproval">
+      <bpmn:incoming>Flow_ToRoute</bpmn:incoming>
+      <bpmn:outgoing>Flow_Auto</bpmn:outgoing>
+      <bpmn:outgoing>Flow_NeedsApproval</bpmn:outgoing>
+      <bpmn:outgoing>Flow_AutoReject</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:userTask id="Task_Approve" name="Approve invoice">
+      <bpmn:extensionElements>
+        <zeebe:userTask />
+        <zeebe:formDefinition formId="invoice-approval-form" />
+        <zeebe:assignmentDefinition candidateGroups="=[decision.approverGroup]" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_NeedsApproval</bpmn:incoming>
+      <bpmn:outgoing>Flow_ToApproved</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:exclusiveGateway id="Gateway_Approved" name="Approved?" default="Flow_Rejected">
+      <bpmn:incoming>Flow_ToApproved</bpmn:incoming>
+      <bpmn:outgoing>Flow_Approved</bpmn:outgoing>
+      <bpmn:outgoing>Flow_Rejected</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:serviceTask id="Task_PostErp" name="Post to ERP">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="invoice-post-erp" retries="3" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_Auto</bpmn:incoming>
+      <bpmn:incoming>Flow_Approved</bpmn:incoming>
+      <bpmn:outgoing>Flow_ToPosted</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="Task_NotifyRejection" name="Notify supplier of rejection">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="invoice-notify-rejection" retries="3" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_AutoReject</bpmn:incoming>
+      <bpmn:incoming>Flow_Rejected</bpmn:incoming>
+      <bpmn:outgoing>Flow_ToRejectedEnd</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:endEvent id="End_Posted" name="Invoice posted">
+      <bpmn:incoming>Flow_ToPosted</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="End_Rejected" name="Invoice rejected">
+      <bpmn:incoming>Flow_ToRejectedEnd</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sequenceFlow id="Flow_ToExtract" sourceRef="Start_InvoiceReceived" targetRef="Task_ExtractHeader" />
+    <bpmn:sequenceFlow id="Flow_ToHeaderComplete" sourceRef="Task_ExtractHeader" targetRef="Gateway_HeaderComplete" />
+    <bpmn:sequenceFlow id="Flow_Complete" name="yes" sourceRef="Gateway_HeaderComplete" targetRef="Task_DecideRoute">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=invoiceNumber != null and totalAmount != null</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_Incomplete" name="no" sourceRef="Gateway_HeaderComplete" targetRef="Task_CompleteData" />
+    <bpmn:sequenceFlow id="Flow_FailedToManual" sourceRef="Boundary_ExtractionFailed" targetRef="Task_CompleteData" />
+    <bpmn:sequenceFlow id="Flow_ManualToDecide" sourceRef="Task_CompleteData" targetRef="Task_DecideRoute" />
+    <bpmn:sequenceFlow id="Flow_ToRoute" sourceRef="Task_DecideRoute" targetRef="Gateway_Route" />
+    <bpmn:sequenceFlow id="Flow_Auto" name="auto-approve" sourceRef="Gateway_Route" targetRef="Task_PostErp">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=decision.route = "AUTO"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_NeedsApproval" name="approval" sourceRef="Gateway_Route" targetRef="Task_Approve" />
+    <bpmn:sequenceFlow id="Flow_AutoReject" name="PO mismatch" sourceRef="Gateway_Route" targetRef="Task_NotifyRejection">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=decision.route = "REJECT"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_ToApproved" sourceRef="Task_Approve" targetRef="Gateway_Approved" />
+    <bpmn:sequenceFlow id="Flow_Approved" name="yes" sourceRef="Gateway_Approved" targetRef="Task_PostErp">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=approved = true</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_Rejected" name="no" sourceRef="Gateway_Approved" targetRef="Task_NotifyRejection" />
+    <bpmn:sequenceFlow id="Flow_ToPosted" sourceRef="Task_PostErp" targetRef="End_Posted" />
+    <bpmn:sequenceFlow id="Flow_ToRejectedEnd" sourceRef="Task_NotifyRejection" targetRef="End_Rejected" />
+  </bpmn:process>
+
+  <bpmndi:BPMNDiagram id="Diagram_InvoiceApproval">
+    <bpmndi:BPMNPlane id="Plane_InvoiceApproval" bpmnElement="invoice-approval">
+      <bpmndi:BPMNShape id="Start_InvoiceReceived_di" bpmnElement="Start_InvoiceReceived"><dc:Bounds x="152" y="182" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="129" y="225" width="82" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_ExtractHeader_di" bpmnElement="Task_ExtractHeader"><dc:Bounds x="240" y="160" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Boundary_ExtractionFailed_di" bpmnElement="Boundary_ExtractionFailed"><dc:Bounds x="272" y="222" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="200" y="262" width="84" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_HeaderComplete_di" bpmnElement="Gateway_HeaderComplete" isMarkerVisible="true"><dc:Bounds x="395" y="175" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="376" y="145" width="88" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_CompleteData_di" bpmnElement="Task_CompleteData"><dc:Bounds x="370" y="300" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_DecideRoute_di" bpmnElement="Task_DecideRoute"><dc:Bounds x="500" y="160" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Route_di" bpmnElement="Gateway_Route" isMarkerVisible="true"><dc:Bounds x="655" y="175" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="711" y="223" width="38" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Approve_di" bpmnElement="Task_Approve"><dc:Bounds x="760" y="160" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Approved_di" bpmnElement="Gateway_Approved" isMarkerVisible="true"><dc:Bounds x="915" y="175" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="914" y="145" width="52" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_PostErp_di" bpmnElement="Task_PostErp"><dc:Bounds x="1020" y="160" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_NotifyRejection_di" bpmnElement="Task_NotifyRejection"><dc:Bounds x="1020" y="320" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Posted_di" bpmnElement="End_Posted"><dc:Bounds x="1182" y="182" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1165" y="225" width="71" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Rejected_di" bpmnElement="End_Rejected"><dc:Bounds x="1182" y="342" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1161" y="385" width="79" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+
+      <bpmndi:BPMNEdge id="Flow_ToExtract_di" bpmnElement="Flow_ToExtract"><di:waypoint x="188" y="200" /><di:waypoint x="240" y="200" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_ToHeaderComplete_di" bpmnElement="Flow_ToHeaderComplete"><di:waypoint x="340" y="200" /><di:waypoint x="395" y="200" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Complete_di" bpmnElement="Flow_Complete"><di:waypoint x="445" y="200" /><di:waypoint x="500" y="200" /><bpmndi:BPMNLabel><dc:Bounds x="463" y="182" width="18" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Incomplete_di" bpmnElement="Flow_Incomplete"><di:waypoint x="420" y="225" /><di:waypoint x="420" y="300" /><bpmndi:BPMNLabel><dc:Bounds x="428" y="253" width="14" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_FailedToManual_di" bpmnElement="Flow_FailedToManual"><di:waypoint x="290" y="258" /><di:waypoint x="290" y="340" /><di:waypoint x="370" y="340" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_ManualToDecide_di" bpmnElement="Flow_ManualToDecide"><di:waypoint x="470" y="340" /><di:waypoint x="550" y="340" /><di:waypoint x="550" y="240" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_ToRoute_di" bpmnElement="Flow_ToRoute"><di:waypoint x="600" y="200" /><di:waypoint x="655" y="200" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Auto_di" bpmnElement="Flow_Auto"><di:waypoint x="680" y="175" /><di:waypoint x="680" y="100" /><di:waypoint x="1070" y="100" /><di:waypoint x="1070" y="160" /><bpmndi:BPMNLabel><dc:Bounds x="843" y="82" width="64" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_NeedsApproval_di" bpmnElement="Flow_NeedsApproval"><di:waypoint x="705" y="200" /><di:waypoint x="760" y="200" /><bpmndi:BPMNLabel><dc:Bounds x="711" y="182" width="44" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_AutoReject_di" bpmnElement="Flow_AutoReject"><di:waypoint x="680" y="225" /><di:waypoint x="680" y="420" /><di:waypoint x="1070" y="420" /><di:waypoint x="1070" y="400" /><bpmndi:BPMNLabel><dc:Bounds x="843" y="402" width="64" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_ToApproved_di" bpmnElement="Flow_ToApproved"><di:waypoint x="860" y="200" /><di:waypoint x="915" y="200" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Approved_di" bpmnElement="Flow_Approved"><di:waypoint x="965" y="200" /><di:waypoint x="1020" y="200" /><bpmndi:BPMNLabel><dc:Bounds x="983" y="182" width="18" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Rejected_di" bpmnElement="Flow_Rejected"><di:waypoint x="940" y="225" /><di:waypoint x="940" y="360" /><di:waypoint x="1020" y="360" /><bpmndi:BPMNLabel><dc:Bounds x="948" y="283" width="14" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_ToPosted_di" bpmnElement="Flow_ToPosted"><di:waypoint x="1120" y="200" /><di:waypoint x="1182" y="200" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_ToRejectedEnd_di" bpmnElement="Flow_ToRejectedEnd"><di:waypoint x="1120" y="360" /><di:waypoint x="1182" y="360" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

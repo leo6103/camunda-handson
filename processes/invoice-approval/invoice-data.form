@@ -1,0 +1,29 @@
+{
+  "id": "invoice-data-form",
+  "type": "default",
+  "executionPlatform": "Camunda Cloud",
+  "executionPlatformVersion": "8.10.0",
+  "schemaVersion": 18,
+  "components": [
+    {
+      "id": "Field_Explain",
+      "type": "text",
+      "text": "## Complete invoice data\n\nThe extraction could not read every header field from this document ({{supplier}}). Open the document and type the values.\n\nExtraction error, if any: {{extractionError}}"
+    },
+    {
+      "id": "Field_InvoiceNumber",
+      "type": "textfield",
+      "key": "invoiceNumber",
+      "label": "Invoice number",
+      "validate": { "required": true }
+    },
+    {
+      "id": "Field_TotalAmount",
+      "type": "number",
+      "key": "totalAmount",
+      "label": "Total amount (incl. tax)",
+      "decimalDigits": 2,
+      "validate": { "required": true }
+    }
+  ]
+}

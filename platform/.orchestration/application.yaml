@@ -122,6 +122,12 @@ camunda:
           resourceId: Process_03mf8xx
           permissions:
             - UPDATE_PROCESS_INSTANCE
+        - ownerType: CLIENT
+          ownerId: order-workers
+          resourceType: PROCESS_DEFINITION
+          resourceId: invoice-approval
+          permissions:
+            - UPDATE_PROCESS_INSTANCE
 
   #
   # Camunda Data Configuration.

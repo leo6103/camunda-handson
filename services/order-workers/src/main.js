@@ -1,6 +1,7 @@
 import { config, validateConfig, describeConfig } from './config.js';
 import { topology } from './camunda.js';
 import { handlers } from './handlers.js';
+import { invoiceHandlers } from './invoice-handlers.js';
 import { WorkerFleet } from './worker-runtime.js';
 import { startMetricsServer } from './metrics.js';
 import { log } from './log.js';
@@ -17,7 +18,7 @@ try {
   process.exit(1);
 }
 
-const fleet = new WorkerFleet(handlers);
+const fleet = new WorkerFleet({ ...handlers, ...invoiceHandlers });
 const metrics = startMetricsServer({ isHealthy: () => fleet.healthy });
 log.info(`metrics on http://${config.metricsHost}:${config.metricsPort}/metrics`);
 fleet.start();

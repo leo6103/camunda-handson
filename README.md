@@ -15,7 +15,8 @@ npm run dev:up                   # lightweight local cluster (no auth) at http:/
 | `upstream/` | Upstream sources (gitignored). Pins in `scripts/upstream.lock`. Our work goes on branch `leo/<tag>` in each clone |
 | `patches/` | Our upstream commits as patch files (`scripts/export-patches.sh`); `fetch-upstream.sh` re-applies them |
 | `platform/` | Compose stack for the VPS, based on camunda-distributions 8.10 (see `platform/README.md`) |
-| `services/order-workers` | Our Node job workers (idempotency, backoff, metrics) |
+| `services/order-workers` | Our Node job workers (idempotency, backoff, metrics), for the order and invoice processes |
+| `processes/invoice-approval` | Invoice approval process on the Hub IDP template "Invoice header fields": BPMN, DMN, forms, sample invoices, demo driver |
 | `scripts/` | Fetch upstream, export patches, (next) build images and deploy |
 | `docs/` | Architecture notes, OSS vs Hub map |
 | `archive/` | Old exercises 01–05 and the first single-node deploy |
