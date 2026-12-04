@@ -13,7 +13,8 @@ KC="${KC_URL:-https://camunda-auth.leo6103.com/auth}"
 REALM=camunda-platform
 
 # clientId  secret-variable
-CLIENTS="order-workers ORDER_WORKERS_CLIENT_SECRET"
+CLIENTS="order-workers ORDER_WORKERS_CLIENT_SECRET
+rpa-worker RPA_WORKER_CLIENT_SECRET"
 
 # /auth/admin and /auth/realms/master sit behind Cloudflare Access: pass with the agent service token.
 CFA=(-H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET")

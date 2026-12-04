@@ -1,0 +1,7 @@
+{
+  "name": "legacy-erp",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": { "start": "node src/server.js", "check": "node --check src/server.js" }
+}

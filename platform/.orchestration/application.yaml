@@ -112,6 +112,9 @@ camunda:
             - connectors
           clients:
             - connectors
+        rpa: # RESOURCE:READ + PROCESS_DEFINITION:UPDATE_PROCESS_INSTANCE on all processes
+          clients:
+            - rpa-worker
       # Our own M2M clients (created in Keycloak by scripts/keycloak-clients.sh). Least privilege:
       # job activate/complete/fail checks PROCESS_DEFINITION:UPDATE_PROCESS_INSTANCE
       # (see zeebe/engine/.../job/JobBatchActivateAuthorizationTest in upstream/camunda).
@@ -128,6 +131,13 @@ camunda:
           resourceId: invoice-approval
           permissions:
             - UPDATE_PROCESS_INSTANCE
+        # RPA scripts upload screenshots as documents
+        - ownerType: CLIENT
+          ownerId: rpa-worker
+          resourceType: DOCUMENT
+          resourceId: "*"
+          permissions:
+            - CREATE
 
   #
   # Camunda Data Configuration.

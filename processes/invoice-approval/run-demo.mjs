@@ -34,6 +34,12 @@ const SCENARIOS = [
   { file: 'vandelay-corrupt-scan.pdf', supplier: 'Vandelay Industries', purchaseOrder: 'PO-55260', poAmount: 5400, expect: 'unreadable file: extraction fails, clerk types the data, manager approves',
     completeData: { invoiceNumber: 'VI-2026-17', totalAmount: 5400 },
     approve: { approved: true, approvalComment: 'Checked against the paper copy.' } },
+  { file: 'stark-INV-9001.pdf', supplier: 'Stark Industrial Supply', purchaseOrder: 'PO-55300', poAmount: 64800, expect: 'finance approves, the legacy ERP refuses (over its signing limit), clerk parks it',
+    approve: { approved: true, approvalComment: 'Approved, capex budget CX-12.' },
+    erpRefusal: { erpResolution: 'Second signature requested on screen AP-115.' } },
+  { file: 'acme-INV-2026-0412.pdf', supplier: 'ACME Components Ltd.', purchaseOrder: 'PO-55120', poAmount: 12480, expect: 'same invoice sent twice: the legacy ERP refuses the duplicate',
+    approve: { approved: true, approvalComment: 'Looks like the same one, let the ERP decide.' },
+    erpRefusal: { erpResolution: 'Duplicate, nothing to do.' } },
 ];
 
 // ---- REST client --------------------------------------------------------------------------------
@@ -78,16 +84,30 @@ async function api(method, path, body, attempt = 0) {
 // ---- steps ----------------------------------------------------------------------------------------
 async function deploy() {
   const form = new FormData();
+  writeFileSync(here('post-invoice-legacy-erp.rpa'), rpaResource());
   for (const [file, type] of [
     ['invoice-approval.bpmn', 'text/xml'], ['invoice-approval-route.dmn', 'text/xml'],
     ['invoice-approval.form', 'application/json'], ['invoice-data.form', 'application/json'],
+    ['invoice-erp-refusal.form', 'application/json'], ['post-invoice-legacy-erp.rpa', 'application/json'],
   ]) form.append('resources', new Blob([readFileSync(here(file))], { type }), file);
   const res = await api('POST', '/deployments', form);
   for (const d of res.deployments) {
     for (const [kind, v] of Object.entries(d).filter(([, x]) => x)) {
-      console.log(`deployed ${kind} ${v.processDefinitionId ?? v.decisionDefinitionId ?? v.decisionRequirementsId ?? v.formId} v${v.version ?? v.processDefinitionVersion ?? v.decisionDefinitionVersion ?? ''}`);
+      console.log(`deployed ${kind} ${v.processDefinitionId ?? v.decisionDefinitionId ?? v.decisionRequirementsId ?? v.formId ?? v.resourceId} v${v.version ?? v.processDefinitionVersion ?? v.decisionDefinitionVersion ?? ''}`);
     }
   }
+}
+
+// An RPA resource is JSON with the Robot Framework script inside (the format Hub writes). The script
+// lives as a plain .robot file for review; the .rpa is regenerated on every deploy.
+function rpaResource() {
+  return JSON.stringify({
+    id: 'post-invoice-legacy-erp',
+    name: 'Post invoice in legacy ERP',
+    executionPlatform: 'Camunda Cloud',
+    executionPlatformVersion: '8.10.0',
+    script: readFileSync(here('post-invoice-legacy-erp.robot'), 'utf8'),
+  }, null, 2) + '\n';
 }
 
 async function uploadDocument(file) {
@@ -124,7 +144,7 @@ async function actOnUserTasks(runs) {
     if (r.done) continue;
     const tasks = await search('/user-tasks/search', { processInstanceKey: r.key, state: 'CREATED' });
     for (const t of tasks) {
-      const answer = t.elementId === 'Task_CompleteData' ? r.completeData : t.elementId === 'Task_Approve' ? r.approve : null;
+      const answer = { Task_CompleteData: r.completeData, Task_Approve: r.approve, Task_HandleErpRejection: r.erpRefusal }[t.elementId];
       if (!answer) { console.log(`  ${r.key}: no answer scripted for ${t.elementId}, leaving it open`); continue; }
       await api('POST', `/user-tasks/${t.userTaskKey}/completion`, { variables: answer });
       (r.tasks ??= []).push({ task: t.name ?? t.elementId, group: (t.candidateGroups ?? []).join(','), answer });
@@ -169,13 +189,16 @@ function report(results) {
   const rows = results.map((r) => {
     const v = r.vars;
     const people = (r.tasks ?? []).map((t) => `${t.task} [${t.group || '-'}]: ${t.answer.approved === undefined ? JSON.stringify(t.answer) : t.answer.approved ? 'approved' : 'rejected'}`).join('; ') || '-';
-    const outcome = v.outcome === 'POSTED' ? `**Posted** ${v.erpDocumentId}` : v.outcome === 'REJECTED' ? `**Rejected**: ${v.rejectionReason}` : r.incident ? `Incident: ${r.incident}` : r.state;
+    const outcome = v.outcome === 'POSTED' ? `**Posted** in legacy ERP as ${v.erpDocumentId} (by RPA)`
+      : v.outcome === 'REJECTED' ? `**Rejected**: ${v.rejectionReason}`
+      : v.erpError ? `**Parked**: ERP said "${v.erpError}"`
+      : r.incident ? `Incident: ${r.incident}` : r.state;
     return `| ${r.file} | \`${v.extraction?.invoiceNumber ?? 'null'}\` / ${money(typeof v.extraction?.totalAmount === 'number' ? v.extraction.totalAmount : Number(v.extraction?.totalAmount) || null)} | ${v.invoiceNumber ?? '-'} / ${money(v.totalAmount)} | ${money(v.poAmount)} | ${v.decision?.route ?? '-'}${v.decision?.approverGroup ? ` (${v.decision.approverGroup})` : ''} | ${people} | ${outcome} | ${r.seconds ?? '-'} s | [${r.key}](${OPERATE}/processes/${r.key}) |`;
   });
   const md = [
     '# Invoice approval: latest demo run',
     '',
-    `Run at ${new Date().toISOString()} against \`${REST}\`, generated by \`run-demo.mjs\`. Extraction: Hub IDP template "Invoice header fields" v1 (PDFBox + OpenAI gpt-4.1).`,
+    `Run at ${new Date().toISOString()} against \`${REST}\`, generated by \`run-demo.mjs\`. Extraction: Hub IDP template "Invoice header fields" v1 (PDFBox + OpenAI gpt-4.1). ERP posting: Camunda RPA worker driving the legacy web ERP.`,
     '',
     '| Document | IDP extracted (number / total) | Used (number / total) | PO amount | Route | People | Outcome | Duration | Instance |',
     '|---|---|---|---|---|---|---|---|---|',
@@ -202,7 +225,8 @@ if (cmd === 'deploy' || cmd === 'all') await deploy();
 if (cmd === 'run' || cmd === 'all') {
   if (cmd === 'all') await sleep(2000);
   const runs = [];
-  for (const s of SCENARIOS) runs.push(await start(s));
+  const only = cmd === 'run' ? process.argv[3] : undefined; // `run <file>`: just that sample, fully driven
+  for (const s of SCENARIOS.filter((x) => !only || x.file === only)) runs.push(await start(s));
   await waitAll(runs);
   await sleep(3000); // let the secondary storage catch up with the last variables
   report(await Promise.all(runs.map(collect)));

@@ -71,6 +71,12 @@ const docs = {
     number: 'UMB-3307', date: '2026-12-02', po: 'PO-55170', currency: 'USD',
     lines: [{ desc: 'Inland freight HCMC - Binh Duong', qty: 6, price: 450 }, { desc: 'Waiting time surcharge', qty: 4, price: 150 }],
   }),
+  // Above the legacy ERP's 50,000 signing limit: approved in Camunda, refused by the ERP.
+  'stark-INV-9001.pdf': invoice({
+    supplier: 'Stark Industrial Supply', address: '1 Tan Thuan EPZ, District 7, Ho Chi Minh City', taxId: '0318899001',
+    number: 'SIS-9001', date: '2026-12-03', po: 'PO-55300', currency: 'USD',
+    lines: [{ desc: 'CNC spindle assembly SP-40', qty: 3, price: 18400 }, { desc: 'Installation and calibration', qty: 1, price: 9600 }],
+  }),
   // Not an invoice: no invoice number, no total. The extraction comes back incomplete and a person fills it in.
   'hooli-delivery-note-DN-552.pdf': [
     [20, 50, 790, 'Hooli Hardware Trading'], [10, 50, 770, '17 Pham Van Dong, Thu Duc, Ho Chi Minh City'],

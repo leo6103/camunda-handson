@@ -265,6 +265,47 @@ services:
     env_file: []
     networks: [camunda-platform]
 
+  legacy-erp: # fake 2003-era web ERP with no API (services/legacy-erp); the RPA bot posts invoices through its screens
+    <<: *common
+    build: ./services/legacy-erp
+    image: legacy-erp:local
+    container_name: legacy-erp
+    env_file:
+      - path: .env.rpa
+        required: false
+    environment:
+      ERP_USER: clerk
+    volumes:
+      - legacy-erp-state:/app/state
+    networks: [camunda-platform]
+
+  rpa-worker: # Camunda RPA worker + Chrome (services/rpa-worker); jobs camunda::RPA-Task::legacy-erp
+    <<: *common
+    build: ./services/rpa-worker
+    image: rpa-worker:local
+    container_name: rpa-worker
+    env_file:
+      - path: .env.rpa
+        required: false
+    environment:
+      CAMUNDA_CLIENT_ENABLED: "true"
+      CAMUNDA_CLIENT_MODE: selfmanaged
+      CAMUNDA_CLIENT_RESTADDRESS: http://orchestration:8080
+      CAMUNDA_CLIENT_GRPCADDRESS: http://orchestration:26500
+      CAMUNDA_CLIENT_AUTH_METHOD: oidc
+      CAMUNDA_CLIENT_AUTH_TOKENURL: http://keycloak:18080/auth/realms/camunda-platform/protocol/openid-connect/token
+      CAMUNDA_CLIENT_AUTH_CLIENTID: rpa-worker
+      CAMUNDA_CLIENT_AUTH_AUDIENCE: orchestration-api
+      CAMUNDA_RPA_ZEEBE_WORKERTAGS: legacy-erp
+      CAMUNDA_RPA_ZEEBE_MAXCONCURRENTJOBS: "1"
+      LEGACY_ERP_URL: http://legacy-erp:8080
+      LEGACY_ERP_USER: clerk
+    shm_size: 1g
+    networks: [camunda-platform]
+    depends_on:
+      orchestration:
+        condition: service_healthy
+
   tunnel: # dials out to Cloudflare; routes hostname -> service are managed in Cloudflare (cf.sh routes)
     <<: *common
     image: cloudflare/cloudflared:latest
@@ -275,6 +316,7 @@ services:
 volumes:
   orchestration:
   worker-state:
+  legacy-erp-state:
   camunda-data:
   postgres:
   postgres-hub:

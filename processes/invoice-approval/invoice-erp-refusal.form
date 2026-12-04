@@ -1,0 +1,21 @@
+{
+  "id": "invoice-erp-refusal-form",
+  "type": "default",
+  "executionPlatform": "Camunda Cloud",
+  "executionPlatformVersion": "8.10.0",
+  "schemaVersion": 18,
+  "components": [
+    {
+      "id": "Field_Explain",
+      "type": "text",
+      "text": "## ERP refused invoice {{invoiceNumber}}\n\nSupplier: **{{supplier}}**, total **{{totalAmount}} {{currency}}**\n\nThe RPA bot typed the invoice into ACME Finance 2003 and the ERP answered:\n\n> {{erpError}}\n\nA screenshot of the ERP screen is attached to the process instance (variable `erpScreenshot`). Fix it in the ERP by hand, then note what you did."
+    },
+    {
+      "id": "Field_Resolution",
+      "type": "textarea",
+      "key": "erpResolution",
+      "label": "What did you do?",
+      "validate": { "required": true }
+    }
+  ]
+}

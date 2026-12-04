@@ -23,6 +23,7 @@ changed vs upstream: `diff -r upstream/camunda-distributions/docker-compose/vers
 | `camunda-auth.leo6103.com` | `keycloak:18080` | OIDC login (`/auth/realms/camunda-platform`, public). `/auth/admin` and `/auth/realms/master` **behind Cloudflare Access** |
 | `camunda-identity.leo6103.com` | `identity:8084` | Management Identity |
 | `camunda-idp.leo6103.com` | `idp-studio:8080` | IDP Studio (preview UI, `services/idp-studio`). **Behind Cloudflare Access** |
+| `camunda-erp.leo6103.com` | `legacy-erp:8080` | Fake legacy web ERP the RPA bot posts invoices into (`services/legacy-erp`, user `clerk`, password `LEGACY_ERP_PASSWORD` in `.creds/.env.platform`). **Behind Cloudflare Access** |
 | ~~`camunda-mail.leo6103.com`~~ | `mailpit:8025` | not routed (see below) |
 
 ## Deploy (`docker-compose.vps.yaml`)

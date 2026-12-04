@@ -12,6 +12,7 @@
                   modeler:executionPlatform="Camunda Cloud" modeler:executionPlatformVersion="8.10.0">
 
   <bpmn:error id="Error_ExtractionFailed" name="Extraction failed" errorCode="EXTRACTION_FAILED" />
+  <bpmn:error id="Error_ErpRejected" name="ERP refused" errorCode="ERP_REJECTED" />
 
   <bpmn:process id="invoice-approval" name="Invoice approval" isExecutable="true">
     <bpmn:documentation>Supplier invoice arrives as a document, the published Hub IDP template "Invoice header fields" extracts invoiceNumber and totalAmount, a DMN picks the approval route, a person approves when the amount needs it, and the invoice is posted to the ERP or the supplier is told it was rejected.</bpmn:documentation>
@@ -109,14 +110,52 @@
       <bpmn:outgoing>Flow_Rejected</bpmn:outgoing>
     </bpmn:exclusiveGateway>
 
-    <bpmn:serviceTask id="Task_PostErp" name="Post to ERP">
+    <!-- RPA: the Camunda RPA connector template ("camunda.connectors.rpa"). The job type evaluates to
+         camunda::RPA-Task::legacy-erp, which only rpa-worker (worker tag legacy-erp) subscribes to.
+         The script is the deployed resource post-invoice-legacy-erp (.rpa), latest version. -->
+    <bpmn:serviceTask id="Task_PostErp" name="Post invoice in legacy ERP (RPA)" zeebe:modelerTemplate="camunda.connectors.rpa" zeebe:modelerTemplateVersion="1">
       <bpmn:extensionElements>
-        <zeebe:taskDefinition type="invoice-post-erp" retries="3" />
+        <zeebe:taskDefinition type="={&#10;  label: if (camundaRpaWorkerLabel = null or camundaRpaWorkerLabel = &quot;&quot;) then &quot;default&quot; else camundaRpaWorkerLabel,&#10;  baseName: &quot;camunda::RPA-Task::&quot;,&#10;  definitionType: baseName + label&#10;}.definitionType" retries="2" />
+        <zeebe:ioMapping>
+          <zeebe:input source="legacy-erp" target="camundaRpaWorkerLabel" />
+        </zeebe:ioMapping>
+        <zeebe:linkedResources>
+          <zeebe:linkedResource linkName="RPAScript" resourceId="post-invoice-legacy-erp" resourceType="RPA" bindingType="latest" />
+        </zeebe:linkedResources>
+        <zeebe:properties>
+          <zeebe:property name="camunda::enablePreRun" value="false" />
+          <zeebe:property name="camunda::postRun" value="false" />
+        </zeebe:properties>
       </bpmn:extensionElements>
       <bpmn:incoming>Flow_Auto</bpmn:incoming>
       <bpmn:incoming>Flow_Approved</bpmn:incoming>
       <bpmn:outgoing>Flow_ToPosted</bpmn:outgoing>
     </bpmn:serviceTask>
+
+    <bpmn:boundaryEvent id="Boundary_ErpRejected" name="ERP refused" attachedToRef="Task_PostErp">
+      <bpmn:extensionElements>
+        <zeebe:ioMapping>
+          <zeebe:output source="=erpError" target="erpError" />
+          <zeebe:output source="=erpScreenshot" target="erpScreenshot" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:outgoing>Flow_ErpRejectedToHandle</bpmn:outgoing>
+      <bpmn:errorEventDefinition id="ErrorDef_ErpRejected" errorRef="Error_ErpRejected" />
+    </bpmn:boundaryEvent>
+
+    <bpmn:userTask id="Task_HandleErpRejection" name="Handle ERP refusal">
+      <bpmn:extensionElements>
+        <zeebe:userTask />
+        <zeebe:formDefinition formId="invoice-erp-refusal-form" />
+        <zeebe:assignmentDefinition candidateGroups="accounts-payable" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_ErpRejectedToHandle</bpmn:incoming>
+      <bpmn:outgoing>Flow_ToParked</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:endEvent id="End_Parked" name="Invoice parked">
+      <bpmn:incoming>Flow_ToParked</bpmn:incoming>
+    </bpmn:endEvent>
 
     <bpmn:serviceTask id="Task_NotifyRejection" name="Notify supplier of rejection">
       <bpmn:extensionElements>
@@ -156,6 +195,8 @@
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="Flow_Rejected" name="no" sourceRef="Gateway_Approved" targetRef="Task_NotifyRejection" />
     <bpmn:sequenceFlow id="Flow_ToPosted" sourceRef="Task_PostErp" targetRef="End_Posted" />
+    <bpmn:sequenceFlow id="Flow_ErpRejectedToHandle" sourceRef="Boundary_ErpRejected" targetRef="Task_HandleErpRejection" />
+    <bpmn:sequenceFlow id="Flow_ToParked" sourceRef="Task_HandleErpRejection" targetRef="End_Parked" />
     <bpmn:sequenceFlow id="Flow_ToRejectedEnd" sourceRef="Task_NotifyRejection" targetRef="End_Rejected" />
   </bpmn:process>
 
@@ -190,6 +231,11 @@
       <bpmndi:BPMNEdge id="Flow_Rejected_di" bpmnElement="Flow_Rejected"><di:waypoint x="940" y="225" /><di:waypoint x="940" y="360" /><di:waypoint x="1020" y="360" /><bpmndi:BPMNLabel><dc:Bounds x="948" y="283" width="14" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_ToPosted_di" bpmnElement="Flow_ToPosted"><di:waypoint x="1120" y="200" /><di:waypoint x="1182" y="200" /></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_ToRejectedEnd_di" bpmnElement="Flow_ToRejectedEnd"><di:waypoint x="1120" y="360" /><di:waypoint x="1182" y="360" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="Boundary_ErpRejected_di" bpmnElement="Boundary_ErpRejected"><dc:Bounds x="1087" y="222" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1128" y="248" width="60" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_HandleErpRejection_di" bpmnElement="Task_HandleErpRejection"><dc:Bounds x="1240" y="250" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Parked_di" bpmnElement="End_Parked"><dc:Bounds x="1392" y="272" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1374" y="315" width="73" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_ErpRejectedToHandle_di" bpmnElement="Flow_ErpRejectedToHandle"><di:waypoint x="1105" y="258" /><di:waypoint x="1105" y="290" /><di:waypoint x="1240" y="290" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_ToParked_di" bpmnElement="Flow_ToParked"><di:waypoint x="1340" y="290" /><di:waypoint x="1392" y="290" /></bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>
 </bpmn:definitions>
