@@ -66,6 +66,10 @@ services:
         required: false
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx512m"
+      # The IDP connector turns failures into a BPMN error that Hub shows only as "Could not extract";
+      # the real reason is logged at DEBUG.
+      LOGGING_LEVEL_IO_CAMUNDA_CONNECTOR_IDP: DEBUG
+      LOGGING_LEVEL_IO_CAMUNDA_CONNECTOR_RUNTIME_CORE_OUTBOUND: DEBUG
     healthcheck:
       test: ["CMD-SHELL", "wget -q --spider http://localhost:8080/actuator/health/readiness"]
       interval: 30s

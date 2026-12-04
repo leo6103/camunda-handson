@@ -60,3 +60,16 @@ What the VPS file changes vs `docker-compose-full.yaml`:
   Verified 2026-12-04: process deployed from Hub, instance ran Validate -> ... -> End_Completed.
 
 TODO: backups of the `orchestration`, `postgres`, `postgres-hub` volumes; Optimize when RAM allows.
+
+## Hub IDP (verified 2026-12-04)
+
+Hub's IDP projects work on this stack with provider **OpenAI compatible**:
+- `.creds/.env.platform`: `IDP_OPENAI_COMPATIBLE_ENDPOINT=https://api.openai.com/v1` and
+  `IDP_OPENAI_COMPATIBLE_HEADERS={"Authorization":"Bearer sk-..."}` (JSON, not the bare key).
+- In Hub, type the model as `gpt-4.1` ("Use ..."): the preset `openai/gpt-4.1` is an OpenRouter-style id.
+- The key is a **platform** secret: every IDP project and every process on this cluster bills to it.
+  Per-customer keys would need tenant-aware connector secrets (`CONNECTORS_SECRET_<tenant>_IDP_...`).
+- Engine "Fast extract" (PDFBox) reads only text PDFs; scans need Multimodal or a cloud OCR engine.
+- Documents sit in the in-memory document store: lost on restart. TODO: S3/MinIO store.
+- Connector failures surface in Hub only as "Could not extract"; the reason is in
+  `docker logs connectors` (IDP logging is at DEBUG).
