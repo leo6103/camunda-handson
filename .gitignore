@@ -1,0 +1,21 @@
+node_modules/
+.DS_Store
+*.log
+
+# secrets
+.creds/
+.password
+.env
+.env.*
+!.env.example
+
+# upstream sources are cloned by scripts/fetch-upstream.sh; our changes are kept in patches/
+upstream/
+
+# runtime state
+services/*/state/
+platform/camunda-data/*
+!platform/camunda-data/.gitkeep
+
+# personal notes kept out of the public repo
+private/

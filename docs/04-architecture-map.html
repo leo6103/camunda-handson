@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Camunda 8.10 — service map (OSS vs Hub)</title>
+<style>
+  :root{--bg:#fafaf7;--ink:#1c1c1a;--mute:#6b6b66;--v:#1f7a4d;--i:#b7791f;--a:#b83280;--box:#fff}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 -apple-system,Segoe UI,Roboto,sans-serif}
+  main{max-width:1120px;margin:0 auto;padding:28px 20px 60px}
+  h1{font-size:22px;margin:0 0 4px} .sub{color:var(--mute);margin:0 0 18px}
+  .legend{display:flex;gap:18px;flex-wrap:wrap;margin:0 0 14px;font-size:13px}
+  .legend span{display:inline-flex;align-items:center;gap:7px}
+  .sw{width:26px;height:14px;border-radius:3px;background:#fff;border:2px solid}
+  .sw.v{border-color:var(--v)} .sw.i{border-color:var(--i);border-style:dashed} .sw.a{border-color:var(--a);border-style:dashed}
+  svg{width:100%;height:auto;background:#fff;border:1px solid #e4e4dd;border-radius:10px}
+  svg text{font-family:inherit;fill:var(--ink)}
+  .plane{fill:#f4f4ee;stroke:#d8d8cf;stroke-width:1}
+  .n{fill:var(--box);stroke-width:2}
+  .v{stroke:var(--v)} .i{stroke:var(--i);stroke-dasharray:6 4} .a{stroke:var(--a);stroke-dasharray:6 4}
+  .t{font-size:13px;font-weight:600} .d{font-size:11px;fill:var(--mute)} .h{font-size:12px;font-weight:700;fill:var(--mute);letter-spacing:.06em}
+  .edge{stroke:#55554f;stroke-width:1.6;fill:none;marker-end:url(#ar)} .edge.dash{stroke-dasharray:5 4;stroke:var(--a)}
+  .el{font-size:11px;fill:#444;paint-order:stroke;stroke:#fff;stroke-width:4px}
+  .b{fill:var(--a)} .bt{fill:#fff;font-size:11px;font-weight:700;text-anchor:middle}
+  h2{font-size:16px;margin:28px 0 8px}
+  ol{padding-left:0;list-style:none;margin:0} ol li{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid #ecece4}
+  .num{flex:none;width:20px;height:20px;border-radius:50%;background:var(--a);color:#fff;font-size:11px;font-weight:700;text-align:center;line-height:20px;margin-top:2px}
+  code{background:#eeeee6;padding:1px 5px;border-radius:4px;font-size:12.5px}
+  table{border-collapse:collapse;width:100%;font-size:13px} th,td{border-bottom:1px solid #e4e4dd;padding:7px 8px;text-align:left;vertical-align:top} th{color:var(--mute);font-weight:600}
+  .fix{background:#fff6e0;border:1px solid #f0d58a;border-radius:8px;padding:10px 14px;margin:0 0 16px}
+</style>
+</head>
+<body>
+<main>
+<h1>Camunda 8.10 — services and the OSS / Hub boundary</h1>
+<p class="sub">Sources: docs.camunda.io/8.10 and github.com/camunda/camunda-distributions, read on 01/12/2026, plus what was observed directly on Hub and your cluster.</p>
+
+<div class="fix"><b>Correcting something I said earlier:</b> I said Hub is something Camunda runs itself and cannot be deployed. Wrong. The 8.10 docs have a Self-Managed page for Hub, and a <code>docker-compose-hub.yaml</code> file that runs. Web Modeler in 8.10 is Hub (the docs say the old value <code>webModelerWebApp</code> "is replaced by <code>hub</code>"). The end of the page has an updated comparison table.</div>
+
+<div class="legend">
+  <span><i class="sw v"></i>In the docs or code (solid line)</span>
+  <span><i class="sw i"></i>Inferred from the docs, not stated outright (yellow dashed)</span>
+  <span><i class="sw a"></i>Assumption, not found in docs or code (purple dashed, numbered in the table below)</span>
+</div>
+
+<svg viewBox="0 0 1100 800" role="img" aria-label="Camunda 8.10 service diagram">
+  <defs><marker id="ar" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#55554f"/></marker></defs>
+
+  <!-- planes -->
+  <rect class="plane" x="14" y="14" width="330" height="560" rx="12"/>
+  <text class="h" x="30" y="40">MANAGEMENT PLANE  (design + management)</text>
+  <rect class="plane" x="368" y="14" width="360" height="560" rx="12"/>
+  <text class="h" x="384" y="40">ORCHESTRATION CLUSTER  (runs processes)</text>
+  <rect class="plane" x="752" y="14" width="334" height="560" rx="12"/>
+  <text class="h" x="768" y="40">OUTSIDE THE CLUSTER  (separate, connects in)</text>
+
+  <!-- HUB -->
+  <rect class="n v" x="30" y="56" width="298" height="206" rx="10"/>
+  <text class="t" x="46" y="80">Camunda Hub  (camunda/hub, :8070)</text>
+  <text class="d" x="46" y="98">restapi (Spring Boot): Modeler, cluster, workspace</text>
+  <rect class="n v" x="46" y="108" width="128" height="38" rx="6"/><text class="t" x="56" y="125">Web Modeler</text><text class="d" x="56" y="139">model BPMN/DMN/Form</text>
+  <rect class="n v" x="184" y="108" width="128" height="38" rx="6"/><text class="t" x="194" y="125">Catalog</text><text class="d" x="194" y="139">assets in Git</text>
+  <rect class="n i" x="46" y="154" width="128" height="38" rx="6"/><text class="t" x="56" y="171">IDP projects</text><text class="d" x="56" y="185">extraction templates</text>
+  <rect class="n v" x="184" y="154" width="128" height="38" rx="6"/><text class="t" x="194" y="171">Copilot</text><text class="d" x="194" y="185">optional LLM</text>
+  <rect class="n i" x="46" y="200" width="266" height="48" rx="6"/><text class="t" x="56" y="218">Deployment environments / Clusters</text><text class="d" x="56" y="234">a cluster must be assigned before creating an IDP project</text>
+  <circle class="b" cx="318" cy="170" r="10"/><text class="bt" x="318" y="174">1</text>
+
+  <rect class="n v" x="30" y="274" width="298" height="46" rx="8"/><text class="t" x="46" y="294">hub-websockets  (port 8060)</text><text class="d" x="46" y="310">PHP/Laravel, sync for co-editing</text>
+  <rect class="n v" x="30" y="330" width="146" height="46" rx="8"/><text class="t" x="42" y="350">hub-db</text><text class="d" x="42" y="366">PostgreSQL or H2…</text>
+  <rect class="n v" x="182" y="330" width="146" height="46" rx="8"/><text class="t" x="194" y="350">SMTP / mailpit</text><text class="d" x="194" y="366">required for sending mail</text>
+
+  <rect class="n v" x="30" y="392" width="298" height="86" rx="10"/>
+  <text class="t" x="46" y="414">Management Identity  (camunda/identity)</text>
+  <text class="d" x="46" y="432">separate from Admin inside the cluster</text>
+  <rect class="n v" x="46" y="440" width="130" height="30" rx="6"/><text class="t" x="56" y="460">Keycloak</text>
+  <rect class="n v" x="186" y="440" width="126" height="30" rx="6"/><text class="t" x="196" y="460">identity-postgres</text>
+
+  <rect class="n a" x="30" y="494" width="298" height="66" rx="10"/>
+  <text class="t" x="46" y="516">Backend IDP service</text>
+  <text class="d" x="46" y="534">runs test cases, calls the extraction engine</text>
+  <text class="d" x="46" y="549">docs do not say which service does this</text>
+  <circle class="b" cx="318" cy="506" r="10"/><text class="bt" x="318" y="510">2</text>
+
+  <!-- CLUSTER -->
+  <rect class="n v" x="384" y="56" width="328" height="396" rx="10"/>
+  <text class="t" x="400" y="80">camunda/camunda  (a single artifact)</text>
+  <text class="d" x="400" y="97">8080 UI+REST · 26500 gRPC · 9600 management</text>
+  <rect class="n v" x="400" y="108" width="296" height="62" rx="8"/><text class="t" x="412" y="128">Zeebe</text><text class="d" x="412" y="145">broker + gateway · partition, Raft, job protocol</text><text class="d" x="412" y="160">holds process state, delivers jobs at-least-once</text>
+  <rect class="n v" x="400" y="180" width="142" height="48" rx="8"/><text class="t" x="412" y="200">Operate</text><text class="d" x="412" y="216">view instances, incidents</text>
+  <rect class="n v" x="554" y="180" width="142" height="48" rx="8"/><text class="t" x="566" y="200">Tasklist</text><text class="d" x="566" y="216">human task</text>
+  <rect class="n v" x="400" y="238" width="142" height="48" rx="8"/><text class="t" x="412" y="258">Admin</text><text class="d" x="412" y="274">user, role, basic auth</text>
+  <rect class="n i" x="554" y="238" width="142" height="48" rx="8"/><text class="t" x="566" y="258">REST API v2</text><text class="d" x="566" y="274">/v2/… (called "REST")</text>
+  <rect class="n v" x="400" y="296" width="296" height="40" rx="8"/><text class="t" x="412" y="313">Exporter</text><text class="d" x="412" y="328">writes events to secondary storage</text>
+  <rect class="n i" x="400" y="346" width="296" height="40" rx="8"/><text class="t" x="412" y="363">Document store</text><text class="d" x="412" y="378">holds files (RPA has Download/Upload Documents)</text>
+  <rect class="n a" x="400" y="396" width="296" height="44" rx="8"/><text class="t" x="412" y="414">Job types that connectors/RPA subscribe to</text><text class="d" x="412" y="430">no list of job types found in the docs</text>
+  <circle class="b" cx="690" cy="408" r="10"/><text class="bt" x="690" y="412">3</text>
+
+  <rect class="n v" x="384" y="470" width="328" height="86" rx="10"/>
+  <text class="t" x="400" y="492">Secondary storage</text>
+  <text class="d" x="400" y="510">ES / OpenSearch, or RDBMS (yours: H2)</text>
+  <text class="d" x="400" y="528">Operate, Tasklist, REST read from here</text>
+  <text class="d" x="400" y="545">Optimize requires ES/OpenSearch</text>
+
+  <!-- OUTSIDE -->
+  <rect class="n v" x="768" y="56" width="302" height="112" rx="10"/>
+  <text class="t" x="784" y="80">Connectors runtime</text>
+  <text class="d" x="784" y="98">camunda/connectors or connectors-bundle</text>
+  <text class="d" x="784" y="114">polls process definitions via REST (5s)</text>
+  <text class="d" x="784" y="130">SDK + REST connector + image: Apache 2.0</text>
+  <text class="d" x="784" y="146">other connectors: non-production only</text>
+
+  <rect class="n v" x="768" y="180" width="302" height="62" rx="10"/>
+  <text class="t" x="784" y="202">Your worker  (Node, in project 06)</text>
+  <text class="d" x="784" y="220">long-polls REST /v2, handles idempotency, backoff</text>
+  <text class="d" x="784" y="234">needs neither Hub nor Connectors</text>
+
+  <rect class="n i" x="768" y="254" width="302" height="74" rx="10"/>
+  <text class="t" x="784" y="276">RPA worker  (separate binary)</text>
+  <text class="d" x="784" y="294">Robot Framework, outside the cluster</text>
+  <text class="d" x="784" y="310">auth to the cluster (basic/OIDC): not checked</text>
+  <circle class="b" cx="1058" cy="270" r="10"/><text class="bt" x="1058" y="274">4</text>
+
+  <rect class="n v" x="768" y="340" width="302" height="62" rx="10"/>
+  <text class="t" x="784" y="362">Optimize</text>
+  <text class="d" x="784" y="380">camunda/optimize, deployed separately, reports</text>
+  <text class="d" x="784" y="394">reads from Elasticsearch/OpenSearch</text>
+
+  <rect class="n i" x="768" y="414" width="302" height="62" rx="10"/>
+  <text class="t" x="784" y="436">Console</text>
+  <text class="d" x="784" y="454">not found in 8.10 docs; seems merged into Hub</text>
+
+  <rect class="n a" x="768" y="488" width="302" height="68" rx="10"/>
+  <text class="t" x="784" y="510">AI services / extraction engines</text>
+  <text class="d" x="784" y="528">Textract, Azure, GCP, ABBYY…</text>
+  <text class="d" x="784" y="544">who calls them: Hub or Connectors?</text>
+  <circle class="b" cx="1058" cy="500" r="10"/><text class="bt" x="1058" y="504">5</text>
+
+  <!-- edges -->
+  <path class="edge" d="M328,150 C350,150 360,130 384,130"/><text class="el" x="338" y="118">deploy BPMN</text>
+  <path class="edge" d="M328,232 C350,232 360,200 384,200"/><text class="el" x="334" y="262">REST (≥8.8)</text>
+  <path class="edge" d="M178,262 L178,274"/>
+  <path class="edge" d="M178,320 L178,330"/>
+  <path class="edge" d="M178,392 L178,376"/><text class="el" x="186" y="388">OIDC</text>
+  <path class="edge" d="M768,100 C740,100 730,130 696,130"/><text class="el" x="722" y="92">gRPC 26500</text>
+  <path class="edge" d="M768,205 C740,205 730,150 696,150"/><text class="el" x="720" y="196">REST /v2</text>
+  <path class="edge dash" d="M768,300 C735,300 730,160 696,160"/><text class="el" x="712" y="294">RPA job type</text>
+  <path class="edge" d="M548,336 L548,470"/><text class="el" x="556" y="460">export</text>
+  <path class="edge" d="M768,372 C740,372 740,500 712,510"/><text class="el" x="726" y="440">read</text>
+  <path class="edge dash" d="M180,494 C180,470 330,440 400,420"/>
+  <path class="edge dash" d="M328,520 C500,600 740,590 768,530"/><text class="el" x="470" y="598">calls engine?</text>
+</svg>
+
+<h2>Assumptions and gaps (numbers match the purple markers on the diagram)</h2>
+<ol>
+  <li><span class="num">1</span><div><b>IDP projects live in Hub, but the docs do not label them.</b> I saw IDP projects, Catalog and Copilot on Hub SaaS. The 8.10 docs do not mark any of them as SaaS-only or Self-Managed. So "self-managed Hub has IDP" is something I have not confirmed.</div></li>
+  <li><span class="num">2</span><div><b>Who runs IDP test cases and calls the extraction engine?</b> No service is named. I assume it is part of <code>restapi</code> in Hub (since Pass/Caution/Fail validation is only visible at design time). It could also be a separate SaaS-only service. Only opening the source or a trial deploy will tell.</div></li>
+  <li><span class="num">3</span><div><b>What is the runtime of an IDP node?</b> Assumption: once published, an IDP node is a connector template, i.e. there is a job type that the <b>Connectors runtime</b> picks up. Fast Extract ("built-in") is assumed to run there too. Have not read the <code>camunda/connectors</code> code to confirm.</div></li>
+  <li><span class="num">4</span><div><b>RPA worker:</b> I found that it is a separate binary outside the cluster, but do not yet know whether it authenticates with basic or OIDC. This is what decides whether project 07 can run on your basic-auth cluster.</div></li>
+  <li><span class="num">5</span><div><b>Does Hub or Connectors call the external engine?</b> When a document goes through IDP, which container does the request to Textract/Azure/… come from? Assumption: the Connectors runtime at run time, and Hub at design time. Have not seen any docs say so.</div></li>
+</ol>
+
+<h2>Your self-hosted setup vs the full Hub package</h2>
+<table>
+  <tr><th></th><th>Currently at camunda.leo6103.com</th><th>Needed for self-managed Hub</th></tr>
+  <tr><td>Orchestration Cluster</td><td>1 container <code>camunda/camunda:8.10.12</code>, H2, basic auth</td><td>unchanged</td></tr>
+  <tr><td>Web modelling</td><td>none</td><td><code>hub</code> + <code>hub-websockets</code> + <code>hub-db</code> + SMTP (mailpit)</td></tr>
+  <tr><td>Login for Hub</td><td>the cluster's basic auth</td><td><code>identity</code> + <code>keycloak</code> + <code>identity-postgres</code> (Hub logs in via Keycloak/OIDC)</td></tr>
+  <tr><td>Connectors</td><td>none</td><td><code>camunda/connectors-bundle</code></td></tr>
+  <tr><td>License</td><td>Free Edition, non-production</td><td>Hub is proprietary; without an enterprise license it is limited to <b>5 concurrent users</b></td></tr>
+  <tr><td>RAM</td><td>VPS has ~3.2GB left, no swap</td><td>~7 more containers (Postgres ×2, Keycloak, 2 Hub apps, Identity, mailpit); not measured, most likely not enough</td></tr>
+</table>
+<p class="sub" style="margin-top:10px">Not yet read: 2 self-managed docs pages returned 403, the <code>camunda-platform</code> repo not fetched, Console, IDP and RPA sections not found in the pages read.</p>
+</main>
+</body>
+</html>

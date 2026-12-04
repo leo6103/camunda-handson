@@ -1,0 +1,5 @@
+{
+  "name": "camunda-02-order-to-cash-saga",
+  "private": true,
+  "type": "module"
+}

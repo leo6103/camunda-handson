@@ -1,0 +1,59 @@
+# platform/ — the Camunda 8.10 stack that runs on the VPS
+
+Base files are copied from `camunda-distributions/docker-compose/versions/camunda-8.10`
+(commit in `UPSTREAM`, upstream notes in `UPSTREAM-README.md`). Edit them here; to see what we
+changed vs upstream: `diff -r upstream/camunda-distributions/docker-compose/versions/camunda-8.10 platform`.
+
+| File | What it is |
+|---|---|
+| `docker-compose-full.yaml` | Orchestration (Zeebe+Operate+Tasklist+Admin), Connectors, Optimize, Elasticsearch, Identity, Keycloak, Hub |
+| `docker-compose-hub.yaml` | Hub + Identity + Keycloak only |
+| `docker-compose.yaml` | Lightweight: Orchestration + Connectors, no auth server |
+| `docker-compose.dev.yaml` | Our old single-node dev cluster (H2, no auth), for running services/ locally |
+| `docker-compose.tunnel.yaml` | Add-on: cloudflared for the `camunda-hetzner` tunnel |
+| `.env.example` | Versions, client secrets, DB passwords. Copy to `.env` (gitignored) and change every `demo-*`/`admin` value |
+
+## Public hostnames (tunnel `camunda-hetzner`, already created, DNS already pointing at it)
+
+| Hostname | Container:port | Used for |
+|---|---|---|
+| `camunda.leo6103.com` | `orchestration:8080` | Operate, Tasklist, Admin, REST `/v2` |
+| `camunda-hub.leo6103.com` | `hub:8081` | Hub (Web Modeler, Catalog). **Behind Cloudflare Access** (email OTP + agent service token) |
+| `camunda-ws.leo6103.com` | `hub-websockets:8060` | Hub realtime collaboration (browser websocket) |
+| `camunda-auth.leo6103.com` | `keycloak:18080` | OIDC login (`/auth/realms/camunda-platform`, public). `/auth/admin` and `/auth/realms/master` **behind Cloudflare Access** |
+| `camunda-identity.leo6103.com` | `identity:8084` | Management Identity |
+| ~~`camunda-mail.leo6103.com`~~ | `mailpit:8025` | not routed (see below) |
+
+## Deploy (`docker-compose.vps.yaml`)
+
+```bash
+scripts/deploy.sh            # sync platform/ to /opt/camunda on the VPS, build .env, pull, up -d
+scripts/deploy.sh --no-pull
+```
+
+What the VPS file changes vs `docker-compose-full.yaml`:
+- No Optimize / Elasticsearch (RAM); Orchestration uses H2 (`camunda.data.secondary-storage.type: rdbms`), ES exporter removed.
+- No public ports; loopback only for debugging (`127.0.0.1:8080`, `:26500`, `:9600`). Everything public goes through the tunnel.
+- Keycloak: `KC_HOSTNAME=https://camunda-auth.leo6103.com/auth` + `KC_HOSTNAME_BACKCHANNEL_DYNAMIC=true`,
+  so tokens carry the public issuer while containers call `http://keycloak:18080`.
+- Browser URLs in `.hub/`, `.identity/`, `.orchestration/` rewritten to the `camunda-*.leo6103.com` hostnames.
+- Identity does **not** mount the `identity-hub-config` from `docker-compose-hub.yaml`: it redefines the
+  `orchestration` client as M2M and breaks the Operate/Tasklist browser login (`Standard flow is disabled`).
+- Secrets: `.creds/.env.platform` (generated on first deploy). Login user `demo`, password `DEMO_USER_PASSWORD`.
+- Mailpit is not routed publicly (it shows every mail Hub sends). Open it with
+  `ssh -L 8025:localhost:8025 leo-hetzner-vps-01` + `docker exec`… or re-add the route behind Cloudflare Access.
+
+- `order-workers` (built from `services/order-workers` on the VPS) authenticates with its own Keycloak client
+  `order-workers` (client_credentials, aud `orchestration-api`), least privilege: only
+  `PROCESS_DEFINITION:UPDATE_PROCESS_INSTANCE` on `Process_03mf8xx` (enough to activate/complete/fail its jobs;
+  it cannot start instances or deploy). Verified: starting an instance with it returns 403.
+
+### Adding another machine client
+1. Add `<client-id> <SECRET_VAR>` to `CLIENTS` in `scripts/keycloak-clients.sh` and the secret name to the
+   `for k in ...` list in `scripts/deploy.sh` (generated into `.creds/.env.platform`).
+2. Grant what it may do in `.orchestration/application.yaml` -> `camunda.security.initialization.authorizations`
+   (`ownerType: CLIENT`, `ownerId: <client-id>`).
+3. `scripts/deploy.sh` (creates the client) and restart `orchestration` (applies the authorization).
+  Verified 2026-12-04: process deployed from Hub, instance ran Validate -> ... -> End_Completed.
+
+TODO: backups of the `orchestration`, `postgres`, `postgres-hub` volumes; Optimize when RAM allows.

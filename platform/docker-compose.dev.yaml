@@ -1,0 +1,18 @@
+# Shared Camunda 8 single node used by every project. Dev only (no auth).
+# Zeebe + Operate + Tasklist in one JVM, H2 secondary storage, no Elasticsearch.
+services:
+  camunda:
+    image: camunda/camunda:8.10.12
+    ports:
+      - "8080:8080"   # UI + REST (/v2)
+      - "26500:26500" # gRPC
+      - "9600:9600"   # management / Prometheus (/actuator/prometheus)
+    environment:
+      CAMUNDA_SECURITY_AUTHENTICATION_UNPROTECTEDAPI: "true"
+      CAMUNDA_SECURITY_AUTHORIZATIONS_ENABLED: "false"
+      CAMUNDA_DATA_SECONDARYSTORAGE_TYPE: rdbms
+      CAMUNDA_DATA_SECONDARYSTORAGE_RDBMS_URL: jdbc:h2:file:/usr/local/camunda/data/h2db
+    volumes:
+      - camunda-data:/usr/local/camunda/data
+volumes:
+  camunda-data:

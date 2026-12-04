@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Deploy platform/ to the VPS: generate secrets once, build .env, sync, docker compose up.
+#
+#   scripts/deploy.sh               # sync + pull + up -d
+#   scripts/deploy.sh --no-pull     # skip docker compose pull
+#
+# Secrets: .creds/.env.platform is created on first run with random values and reused after.
+# The .env on the VPS = platform/.env.example + .creds/.env.platform + tunnel token.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+HOST="${HOST:-leo-hetzner-vps-01}"
+REMOTE=/opt/camunda
+CREDS="$ROOT/.creds/.env.platform"
+PULL=1; [ "${1:-}" = "--no-pull" ] && PULL=0
+
+rnd(){ openssl rand -hex "${1:-16}"; }
+if [ ! -f "$CREDS" ]; then
+  echo "==> generating $CREDS"
+  ( umask 077; cat > "$CREDS" <<EOF
+# Secrets for the platform/ stack on the VPS (generated $(date +%F)). Overrides platform/.env.example.
+DEMO_USER_PASSWORD=$(rnd 12)
+KEYCLOAK_ADMIN_USER=admin
+KEYCLOAK_ADMIN_PASSWORD=$(rnd 16)
+POSTGRES_PASSWORD=$(rnd 16)
+HUB_DB_PASSWORD=$(rnd 16)
+ORCHESTRATION_CLIENT_SECRET=$(rnd 16)
+CONNECTORS_CLIENT_SECRET=$(rnd 16)
+CONSOLE_CLIENT_SECRET=$(rnd 16)
+OPTIMIZE_CLIENT_SECRET=$(rnd 16)
+CAMUNDA_IDENTITY_CLIENT_SECRET=$(rnd 16)
+HUB_PUSHER_KEY=$(rnd 12)
+HUB_PUSHER_SECRET=$(rnd 16)
+EOF
+  )
+fi
+
+# Secrets added after the first run: append any that are missing.
+for k in ORDER_WORKERS_CLIENT_SECRET; do grep -q "^$k=" "$CREDS" || echo "$k=$(rnd 16)" >> "$CREDS"; done
+
+ENV_TMP=$(mktemp); trap 'rm -f "$ENV_TMP"' EXIT
+{
+  cat "$ROOT/platform/.env.example"
+  echo; echo "## --- VPS overrides (scripts/deploy.sh) ---"
+  echo "HOST=camunda.leo6103.com"
+  echo "KEYCLOAK_HOST=keycloak"
+  echo "HUB_MAIL_FROM_ADDRESS=noreply@leo6103.com"
+  grep -vE '^\s*(#|$)' "$CREDS"
+  grep -E '^TUNNEL_TOKEN=' "$ROOT/.creds/.env.tunnel.camunda-hetzner"
+} > "$ENV_TMP"
+
+echo "==> syncing platform/ to $HOST:$REMOTE"
+ssh "$HOST" "mkdir -p $REMOTE"
+rsync -az --delete --exclude .env --exclude camunda-data/ "$ROOT/platform/" "$HOST:$REMOTE/"
+rsync -az --delete --exclude state/ --exclude node_modules/ "$ROOT/services/" "$HOST:$REMOTE/services/"
+scp -q "$ENV_TMP" "$HOST:$REMOTE/.env"
+ssh "$HOST" "chmod 600 $REMOTE/.env"
+
+C="cd $REMOTE && docker compose -f docker-compose.vps.yaml"
+[ $PULL = 1 ] && ssh "$HOST" "$C pull -q --ignore-buildable"
+ssh "$HOST" "$C up -d --build --remove-orphans"
+# Our own Keycloak clients (needs Keycloak up; harmless to re-run)
+"$ROOT/scripts/keycloak-clients.sh" || echo "WARN: keycloak-clients.sh failed (Keycloak not ready yet?) - re-run it"
+ssh "$HOST" "$C ps --format 'table {{.Name}}\t{{.Status}}'"

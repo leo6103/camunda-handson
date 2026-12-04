@@ -1,0 +1,4 @@
+# name               repo                                              ref (tag or branch)
+camunda              https://github.com/camunda/camunda.git                 8.10.13
+connectors           https://github.com/camunda/connectors.git              8.10.11
+camunda-distributions https://github.com/camunda/camunda-distributions.git  main

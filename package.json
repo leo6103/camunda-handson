@@ -1,0 +1,13 @@
+{
+  "name": "camunda-handson",
+  "private": true,
+  "type": "module",
+  "workspaces": ["services/*"],
+  "scripts": {
+    "upstream": "scripts/fetch-upstream.sh",
+    "patches": "scripts/export-patches.sh",
+    "dev:up": "docker compose -f platform/docker-compose.dev.yaml up -d",
+    "dev:down": "docker compose -f platform/docker-compose.dev.yaml down",
+    "dev:reset": "docker compose -f platform/docker-compose.dev.yaml down -v && docker compose -f platform/docker-compose.dev.yaml up -d"
+  }
+}

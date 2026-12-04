@@ -1,0 +1,16 @@
+# Add-on: Cloudflare Tunnel in front of the stack. Use together with the main file:
+#   docker compose -f docker-compose-full.yaml -f docker-compose.tunnel.yaml up -d
+#
+# The tunnel (camunda-hetzner) is remotely managed: hostname -> service routes live in Cloudflare
+# and are set through the API (see .claude/skills/camunda-infra). The container only needs the token.
+# It joins every network so it can reach orchestration, hub, hub-websockets, keycloak, identity, mailpit.
+services:
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: tunnel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in .env}
+    networks: [camunda-platform, hub, identity-network]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }

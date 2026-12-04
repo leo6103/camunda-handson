@@ -1,0 +1,12 @@
+{
+  "name": "camunda-06-order-workers",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node src/main.js",
+    "deploy:bpmn": "node src/deploy-bpmn.js",
+    "instance": "node src/start-instance.js",
+    "check": "node --check src/main.js && node --check src/handlers.js && node --check src/worker-runtime.js && node --check src/camunda.js"
+  }
+}

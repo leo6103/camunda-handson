@@ -1,0 +1,5 @@
+{
+  "name": "camunda-03-long-running-provisioning",
+  "private": true,
+  "type": "module"
+}
