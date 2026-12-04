@@ -73,3 +73,6 @@ Hub's IDP projects work on this stack with provider **OpenAI compatible**:
 - Documents sit in the in-memory document store: lost on restart. TODO: S3/MinIO store.
 - Connector failures surface in Hub only as "Could not extract"; the reason is in
   `docker logs connectors` (IDP logging is at DEBUG).
+- Published: IDP project "Supplier invoice extraction" → template "Invoice header fields" v1.0
+  (workspace Order Operations; fields invoiceNumber, totalAmount; 1 test case, 100%). It shows up in
+  the modeler's "Create element" search; apply it to a task and map `input.document` to a document variable.
