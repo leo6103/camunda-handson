@@ -40,3 +40,13 @@ echo "$CLIENTS" | while read -r cid var; do
     kc PUT "/clients/$uuid" -d "$(echo "$body" | jq 'del(.protocolMappers)')" >/dev/null && echo "keycloak client $cid: updated"
   fi
 done
+
+# Hub talks to the cluster with the *user's* token (cluster authentication BEARER_TOKEN) - including
+# its background job worker that collects IDP extraction results. With the realm default of 5 min,
+# that worker starts failing (UNAUTHENTICATED: Invalid bearer token) and Hub spins on "Extracting...".
+# Give only Hub's client (web-modeler) a 1 h access token.
+HUB_UUID=$(kc GET "/clients?clientId=web-modeler" | jq -r '.[0].id // empty')
+if [ -n "$HUB_UUID" ]; then
+  kc GET "/clients/$HUB_UUID" | jq '.attributes["access.token.lifespan"]="3600"' | kc PUT "/clients/$HUB_UUID" -d @- >/dev/null \
+    && echo "keycloak client web-modeler: access token lifespan 3600s"
+fi
