@@ -17,6 +17,11 @@ const CLIENT_ID = process.env.CAMUNDA_CLIENT_ID ?? 'orchestration';
 const CLIENT_SECRET = process.env.CAMUNDA_CLIENT_SECRET;
 const OPERATE = process.env.OPERATE_URL ?? 'https://camunda.leo6103.com/operate';
 const here = (f) => new URL(f, import.meta.url);
+// Overrides used by docs/issues/repro to deploy a deliberately broken variant next to the real one.
+const PROCESS_ID = process.env.PROCESS_ID ?? 'invoice-approval';
+const BPMN_FILE = process.env.BPMN_FILE ? new URL(process.env.BPMN_FILE, `file://${process.cwd()}/`) : here('invoice-approval.bpmn');
+const RPA_ID = process.env.RPA_ID ?? 'post-invoice-legacy-erp';
+const RPA_SCRIPT = process.env.RPA_SCRIPT ? new URL(process.env.RPA_SCRIPT, `file://${process.cwd()}/`) : here('post-invoice-legacy-erp.robot');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // What each invoice is for, and how the "people" in the process answer.
@@ -84,11 +89,13 @@ async function api(method, path, body, attempt = 0) {
 // ---- steps ----------------------------------------------------------------------------------------
 async function deploy() {
   const form = new FormData();
-  writeFileSync(here('post-invoice-legacy-erp.rpa'), rpaResource());
+  if (RPA_ID === 'post-invoice-legacy-erp') writeFileSync(here('post-invoice-legacy-erp.rpa'), rpaResource());
+  form.append('resources', new Blob([readFileSync(BPMN_FILE)], { type: 'text/xml' }), `${PROCESS_ID}.bpmn`);
+  form.append('resources', new Blob([rpaResource()], { type: 'application/json' }), `${RPA_ID}.rpa`);
   for (const [file, type] of [
-    ['invoice-approval.bpmn', 'text/xml'], ['invoice-approval-route.dmn', 'text/xml'],
+    ['invoice-approval-route.dmn', 'text/xml'],
     ['invoice-approval.form', 'application/json'], ['invoice-data.form', 'application/json'],
-    ['invoice-erp-refusal.form', 'application/json'], ['post-invoice-legacy-erp.rpa', 'application/json'],
+    ['invoice-erp-refusal.form', 'application/json'],
   ]) form.append('resources', new Blob([readFileSync(here(file))], { type }), file);
   const res = await api('POST', '/deployments', form);
   for (const d of res.deployments) {
@@ -102,11 +109,11 @@ async function deploy() {
 // lives as a plain .robot file for review; the .rpa is regenerated on every deploy.
 function rpaResource() {
   return JSON.stringify({
-    id: 'post-invoice-legacy-erp',
-    name: 'Post invoice in legacy ERP',
+    id: RPA_ID,
+    name: RPA_ID === 'post-invoice-legacy-erp' ? 'Post invoice in legacy ERP' : `Post invoice in legacy ERP (${RPA_ID})`,
     executionPlatform: 'Camunda Cloud',
     executionPlatformVersion: '8.10.0',
-    script: readFileSync(here('post-invoice-legacy-erp.robot'), 'utf8'),
+    script: readFileSync(RPA_SCRIPT, 'utf8'),
   }, null, 2) + '\n';
 }
 
@@ -120,7 +127,7 @@ async function uploadDocument(file) {
 async function start(s) {
   const document = await uploadDocument(s.file);
   const variables = { document, supplier: s.supplier, currency: 'USD', purchaseOrder: s.purchaseOrder, poAmount: s.poAmount ?? null, sourceFile: s.file };
-  const pi = await api('POST', '/process-instances', { processDefinitionId: 'invoice-approval', variables });
+  const pi = await api('POST', '/process-instances', { processDefinitionId: PROCESS_ID, variables });
   console.log(`started ${pi.processInstanceKey}  ${s.file}  (${s.expect})`);
   return { ...s, key: pi.processInstanceKey, startedAt: Date.now() };
 }
@@ -209,7 +216,7 @@ function report(results) {
     ...results.map((r) => `- **${r.file}**: ${r.path.join(' → ')}`),
     '',
   ].join('\n');
-  writeFileSync(here('RESULTS.md'), md);
+  writeFileSync(process.env.RESULTS_FILE ? new URL(process.env.RESULTS_FILE, `file://${process.cwd()}/`) : here('RESULTS.md'), md);
   console.log('\n' + md);
 }
 

@@ -66,6 +66,8 @@ Hub copy: workspace *Order Operations* → project *Invoice Approval* (uploaded;
 
 ## Gotchas found while building it
 
+Each one has a write-up with repro, logs and before/after recordings in [docs/issues](../../docs/issues/README.md).
+
 - **`candidateGroups` must be a list.** `=decision.approverGroup` raises an incident at task creation
   ("Expected … 'ARRAY', but was 'STRING'"); use `=[decision.approverGroup]`.
 - **Zeebe has no `errorMessageVariable`** (that is Camunda 7). The reason of a BPMN error only reaches the
@@ -82,7 +84,7 @@ Hub copy: workspace *Order Operations* → project *Invoice Approval* (uploaded;
   enabled" and never takes a job. The client also needs the cluster's `rpa` role (+ `DOCUMENT:CREATE` to upload).
 - **The upstream RPA image has no browser.** `services/rpa-worker` adds Google Chrome; Selenium Manager fetches the
   driver. Chrome runs headless with `--no-sandbox` inside the container.
-- **A BPMN error drops RPA output variables.** The screenshot reference is passed again inside the error variables.
+- ~~A BPMN error drops RPA output variables~~: wrong, disproved by a repro ([ISSUE-003](../../docs/issues/ISSUE-003-bpmn-error-drops-rpa-outputs-NOT-A-BUG.md)). The script still passes the screenshot inside the error variables, which is harmless.
 - **Operate ignored the RPA screenshot** as a document: the RPA library writes `metadata.processInstanceKey` as a
   number, Operate's schema (`camunda-api-zod-schemas`) wants a string. The script stringifies it.
 - **Hub shows "Template: Not found"** for an RPA task until the RPA connector template is published to the

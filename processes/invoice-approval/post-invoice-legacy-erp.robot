@@ -32,7 +32,7 @@ Post invoice to legacy ERP
     Click Button      id:save
     Wait Until Page Contains Element    css:#doc-number, #error    timeout=20s
     Capture Page Screenshot    ${SHOT}
-    # Evidence of what the ERP showed. A BPMN error drops output variables, so the error carries it too.
+    # Evidence of what the ERP showed, returned as output and (explicitly) inside the BPMN error below.
     ${uploaded}=      Upload Documents    ${SHOT}
     ${first}=         Evaluate    $uploaded[0] if isinstance($uploaded, list) else $uploaded
     # The RPA library writes metadata.processInstanceKey as a number; Operate's document schema wants a

@@ -47,7 +47,7 @@ extraction quality.
 | Exception queue for failed / low-quality documents | Nothing should be silently dropped | BPMN incidents + user tasks, modeled by hand | partial | [V7] [V11] |
 | Data residency / on-prem models | Regulated buyers cannot send documents to public LLMs | OpenAI-compatible endpoint allows self-hosted LLMs; Fast extract is local. OCR of scans still needs a cloud engine or ABBYY | partial | [C1] [C9] |
 | Per-team / per-project LLM credentials and quotas | Chargeback, blast radius, separate keys per business unit | Platform-wide env vars in the connectors container (one key for everyone) unless cluster secrets are used; the Hub template uses legacy `{{secrets.X}}` | partial | [C4] |
-| Reliable design-time extraction | Builders lose trust if the Hub hangs | Hub extraction can hang on "Extracting..." after the user's token expires (observed) | missing (bug) | observed |
+| Reliable design-time extraction | Builders lose trust if the Hub hangs | Hub extraction can hang on "Extracting..." after the user's token expires (observed, [ISSUE-001](../issues/ISSUE-001-hub-idp-extracting-stuck-token-expiry.md)) | missing (bug) | observed |
 
 ### 2.2 RPA
 
@@ -76,7 +76,7 @@ extraction quality.
 | Feature | Why enterprises need it | What Camunda 8.10 has today | Gap | Evidence |
 |---|---|---|---|---|
 | One operations view for IDP + RPA + agents (volume, STP, failures, cost) | One automation CoE dashboard instead of three | 8.10 agentic control plane in Optimize (agents only); Operate per instance | partial / announced (agents) | [C4] |
-| Documents visible on the process instance | Reviewers and auditors open the actual file | 8.10: Operate lists attached documents with previews; S3-compatible stores and IRSA supported | none (8.10) | [C4] |
+| Documents visible on the process instance | Reviewers and auditors open the actual file | 8.10: Operate lists attached documents with previews; S3-compatible stores and IRSA supported. But documents uploaded by RPA scripts are not recognised ([ISSUE-002](../issues/ISSUE-002-operate-ignores-rpa-document-references.md)) | partial (bug) | [C4] |
 | Durable document storage by default | In-memory store loses evidence | Default in-memory; S3/GCS/Azure/MinIO configurable | none (config) | [C4] |
 | Testing automation in CI | Regression tests for non-deterministic steps | 8.10 Camunda Process Test adds judge / semantic assertions for agents; not wired to IDP test cases | partial | [C4] |
 | Reviewer task UX in chat tools | Reviewers live in Teams / Slack | 8.10 Slack and Teams task actions | none (8.10) | [C4] |

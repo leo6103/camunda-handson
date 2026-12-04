@@ -77,10 +77,9 @@ Hub's IDP projects work on this stack with provider **OpenAI compatible**:
 - Published: IDP project "Supplier invoice extraction" → template "Invoice header fields" v1.0
   (workspace Order Operations; fields invoiceNumber, totalAmount; 1 test case, 100%). It shows up in
   the modeler's "Create element" search; apply it to a task and map `input.document` to a document variable.
-- **Hub IDP stuck on "Extracting..."**: Hub's background worker (`idpExtractionProcessComplete`) talks to the
-  cluster with a *user* token (cluster auth `BEARER_TOKEN`) captured when the worker starts and not refreshed.
-  With Keycloak's 5 min default it fails (`UNAUTHENTICATED: Invalid bearer token` in `docker logs hub`) and
-  extractions never return. Mitigation: `scripts/keycloak-clients.sh` sets a 1 h access token on client
-  `web-modeler`. If it still happens: restart `hub`, cancel the stuck `unstructured_document_extraction_process`
-  instance, and open the page in a **new tab** (the spinner state lives in the tab's sessionStorage).
-  Root fix belongs in Hub (closed source): refresh the worker token or use client credentials.
+- **Hub IDP stuck on "Extracting..."** ([ISSUE-001](../docs/issues/ISSUE-001-hub-idp-extracting-stuck-token-expiry.md)):
+  Hub's job worker `idpExtractionProcessComplete` uses the token of the user who triggered the extraction and is only
+  recreated when it is older than 5 minutes, not when its token expires. Mitigation: `scripts/keycloak-clients.sh`
+  gives client `web-modeler` 1 h access tokens. If it still happens: cancel the stuck
+  `unstructured_document_extraction_process` instance, reload Hub (accept "Navigate" in the leave dialog), retry after
+  5 minutes. Root fix belongs in Hub (closed source).
