@@ -1,4 +1,4 @@
-# Issues found while building the invoice approval process (IDP + RPA)
+# Issues found while building the first invoice process (IDP + RPA)
 
 Each file: symptom, how to reproduce, logs, root cause traced to source or logs, what we did, and the fix we would
 propose for the product. Recordings are in `media/` (before = bug, after = with our fix or mitigation).
@@ -15,6 +15,11 @@ propose for the product. Recordings are in `media/` (before = bug, after = with 
 | [008](ISSUE-008-hub-flags-its-own-idp-template-secrets.md) | Hub IDP | Hub warns about the secret format of the template it generated | Kept (documented decision) | video |
 
 ## Reproduce
+
+These were found on the first version of the demo, an invoice *approval* process (DMN routing, approvers, RPA posting
+into the legacy ERP), since replaced by the leaner `processes/invoice-intake`. The repro scripts drive that process:
+check out the commit before it was removed (`git checkout fd6ded4~1`) to run them. The findings themselves still hold
+for Camunda 8.10.
 
 Broken variants are deployed **next to** the real process under their own ids, so nothing real is replaced:
 

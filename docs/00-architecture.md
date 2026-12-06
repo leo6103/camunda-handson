@@ -32,13 +32,13 @@ Zeebe is a **replicated distributed log** that records every change to a process
 - **Timer / boundary event**: stored in state, survive restarts; used for SLAs, timeouts, escalation.
 - **Compensation vs rollback**: there are no cross-service transactions; use a saga + compensation handlers.
 - **Multi-tenancy, versioning**: old instances keep running on the BPMN version they started with; instance migration is a separate operation.
-- **Process vs business DB**: Camunda holds the flow state, not the business data (see `ledger` in project 01).
+- **Process vs business DB**: Camunda holds the flow state, not the business data (the hub keeps its own database next to the engine).
 
-## 5. Project -> component map
-| Project | Touches |
+## 5. Repo -> component map
+| Part of this repo | Touches |
 |---|---|
-| 01 order-fulfilment | job protocol, retry, error event, incident, user task |
-| 02 order-to-cash-saga | saga, DMN, message correlation, timer, call activity |
-| 03 long-running-provisioning | long-running, event sub-process (cancel), backoff, cleanup |
-| 04 agentic-support | ad-hoc sub-process, AI agent, guardrail, HITL |
-| 05 ops-observability | exporter, metrics, partition/backpressure, load test, RCA |
+| `services/leo-idp-connector` | outbound connector SDK, job protocol, error expression -> BPMN error, retries, document store, metrics |
+| `services/leo-idp-hub` | REST v2 (deploy, start, search, element statistics), documents, element templates, Hub public API, Keycloak OIDC |
+| `processes/invoice-intake` | a generated process: service task with a template applied, exclusive gateway on the result, error boundary event |
+| `platform/` | the whole self-managed stack: orchestration, Hub, Identity, Keycloak, connectors, tunnel, Prometheus, Grafana |
+| `services/rpa-worker`, `services/legacy-erp` | RPA worker and its target, for the step that follows the extraction |

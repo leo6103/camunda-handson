@@ -8,22 +8,25 @@ svg{background:#fff;border:1px solid #ddd;border-radius:8px}
 .core{fill:#eef4ff;stroke:#3d6fd1;stroke-width:1.6}
 text{font-size:12px}.t{font-weight:600;font-size:13px}.s{fill:#666;font-size:11px}
 .lay{font-size:11px;fill:#999;font-weight:600;letter-spacing:.5px}
-.e{stroke:#444;stroke-width:1.3;fill:none;marker-end:url(#a)}.eo{stroke:#c0392b}.ea{stroke:#7a7a7a;stroke-dasharray:5 4}.ec{stroke:#3d6fd1;stroke-dasharray:4 3}
+.e{stroke:#444;stroke-width:1.3;fill:none;marker-end:url(#a)}.eo{stroke:#c0392b}.ea{stroke:#7a7a7a;stroke-dasharray:5 4}.ec{stroke:#3d6fd1;stroke-dasharray:4 3}.em{stroke:#2e8b57;stroke-dasharray:3 3}.ours{fill:#f2fbf4;stroke:#2e8b57;stroke-width:1.5}
 table{border-collapse:collapse;font-size:13px;margin-top:16px;background:#fff}td,th{border:1px solid #ddd;padding:4px 8px;text-align:left}
 </style></head><body>
 <h1>camunda-handson: containers on the VPS and who calls whom</h1>
-<p class="sub">Read left to right: caller → callee. Red = to the Internet. Grey dashed = token request. Blue dashed = command from Operate / Tasklist back to the engine. Source: docker-compose.vps.yaml + docker network inspect (2026-12-04).</p>
+<p class="sub">Read left to right: caller → callee. Red = to the Internet. Grey dashed = token request. Blue dashed = command from Operate / Tasklist back to the engine. Green = built in this repo; green dashed = metrics scrape. Source: docker-compose.vps.yaml (2026-12-06).</p>
 <svg width="1760" height="760" viewBox="0 0 1760 760">
 <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#444"/></marker></defs>
 <text class="lay" x="20" y="748">USERS</text><text class="lay" x="230" y="748">ENTRY</text><text class="lay" x="400" y="748">APPS / UI</text>
 <text class="lay" x="630" y="748">WORKERS · HUB INTERNALS</text><text class="lay" x="910" y="748">CORE</text><text class="lay" x="1360" y="748">AUTH · EXTERNAL · DATA</text>
 <!-- users / entry / apps -->
-<rect class="ext" x="20" y="130" width="190" height="60" rx="6"/><text class="t" x="32" y="155">Browser / run-demo.mjs</text><text class="s" x="32" y="173">users, scripts</text>
-<rect class="ext" x="20" y="245" width="190" height="50" rx="6"/><text class="t" x="32" y="267">Cloudflare + Access</text><text class="s" x="32" y="284">*.leo6103.com</text>
+<rect class="ext" x="20" y="130" width="190" height="60" rx="6"/><text class="t" x="32" y="155">Browser / scripts</text><text class="s" x="32" y="173">users, seed.mjs, e2e</text>
+<rect class="ext" x="20" y="245" width="190" height="50" rx="6"/><text class="t" x="32" y="267">Cloudflare</text><text class="s" x="32" y="284">*.leo6103.com</text>
 <rect class="box" x="230" y="245" width="130" height="50" rx="6"/><text class="t" x="242" y="267">tunnel</text><text class="s" x="242" y="284">cloudflared</text>
 <rect class="box" x="400" y="60" width="160" height="60" rx="6"/><text class="t" x="412" y="84">hub</text><text class="s" x="412" y="102">Web Modeler + IDP UI</text>
 <rect class="box" x="400" y="195" width="160" height="50" rx="6"/><text class="t" x="412" y="217">identity</text><text class="s" x="412" y="234">Mgmt Identity</text>
-<rect class="box" x="400" y="320" width="160" height="50" rx="6"/><text class="t" x="412" y="342">idp-studio</text><text class="s" x="412" y="359">static UI (preview)</text>
+<rect class="ours" x="400" y="320" width="160" height="50" rx="6"/><text class="t" x="412" y="342">leo-idp-hub</text><text class="s" x="412" y="359">design + publish templates</text>
+<rect class="box" x="400" y="380" width="160" height="24" rx="4"/><text x="410" y="397">leo-idp-hub-db (postgres)</text>
+<rect class="ours" x="400" y="440" width="160" height="50" rx="6"/><text class="t" x="412" y="462">grafana</text><text class="s" x="412" y="479">IDP runtime dashboard</text>
+<rect class="ours" x="400" y="520" width="160" height="50" rx="6"/><text class="t" x="412" y="542">prometheus</text><text class="s" x="412" y="559">metrics + alert rules</text>
 <!-- hub internals -->
 <rect x="630" y="20" width="220" height="112" rx="8" fill="#fdf0f6" stroke="#c45a8a" stroke-dasharray="6 3"/><text class="s" x="640" y="36" fill="#a0406a">Hub internals</text>
 <rect class="box" x="640" y="44" width="200" height="24" rx="4"/><text x="650" y="61">hub-db (postgres)</text>
@@ -31,8 +34,8 @@ table{border-collapse:collapse;font-size:13px;margin-top:16px;background:#fff}td
 <rect class="box" x="640" y="100" width="200" height="24" rx="4"/><text x="650" y="117">mailpit (SMTP)</text>
 <!-- workers -->
 <rect x="630" y="260" width="200" height="300" rx="8" fill="#fff8d6" stroke="#c9a400" stroke-width="1.5" stroke-dasharray="6 3"/><text class="s" x="640" y="276" fill="#8a7000">Job workers / connectors</text>
-<rect class="box" x="645" y="290" width="170" height="50" rx="6"/><text class="t" x="657" y="312">order-workers</text><text class="s" x="657" y="329">Node: notify, orders</text>
-<rect class="box" x="645" y="385" width="170" height="50" rx="6"/><text class="t" x="657" y="407">connectors</text><text class="s" x="657" y="424">IDP extraction</text>
+<rect class="ours" x="645" y="290" width="170" height="50" rx="6"/><text class="t" x="657" y="312">leo-idp-connector</text><text class="s" x="657" y="329">leo:idp-extract:1 (Java)</text>
+<rect class="box" x="645" y="385" width="170" height="50" rx="6"/><text class="t" x="657" y="407">connectors</text><text class="s" x="657" y="424">Hub's own IDP connector</text>
 <rect class="box" x="645" y="485" width="170" height="50" rx="6"/><text class="t" x="657" y="507">rpa-worker</text><text class="s" x="657" y="524">Robot FW + Chrome</text>
 <!-- core -->
 <rect class="core" x="910" y="200" width="400" height="320" rx="8"/><text class="t" x="925" y="222">orchestration</text><text class="s" x="1040" y="222">one JVM · container "orchestration"</text>
@@ -61,6 +64,7 @@ table{border-collapse:collapse;font-size:13px;margin-top:16px;background:#fff}td
 <path class="e" d="M360,262 C380,262 380,90 400,90"/>
 <path class="e" d="M360,270 C380,270 380,220 400,220"/>
 <path class="e" d="M360,278 C380,278 380,345 400,345"/>
+<path class="e" d="M360,286 C385,286 385,465 400,465"/>
 <path class="e" d="M300,295 V690 H1205 V520"/>
 <path class="e" d="M330,295 V715 H1445 V670"/>
 <path class="e" d="M260,245 V12 H1445 V40"/>
@@ -71,7 +75,15 @@ table{border-collapse:collapse;font-size:13px;margin-top:16px;background:#fff}td
 <path class="e" d="M815,315 H845 V260 H930"/>
 <path class="e" d="M815,405 H860 V268 H930"/>
 <path class="e" d="M815,505 H895 V276 H930"/>
+<!-- leo-idp-hub: deploys/starts/reads processes, publishes templates into Hub, own DB; monitoring -->
+<path class="e" d="M560,355 H880 V284 H930"/>
+<path class="e" d="M545,320 V305 H590 V100 H560"/>
+<path class="e" d="M480,370 V380"/>
+<path class="e" d="M480,490 V520"/>
+<path class="e em" d="M560,545 H600 V325 H645"/>
+<path class="e em" d="M560,532 H580 V362 H560"/>
 <!-- outbound -->
+<path class="e eo" d="M815,330 H838 V565 H1360"/>
 <path class="e eo" d="M815,420 H845 V570 H1360"/>
 <path class="e" d="M815,520 H830 V645 H1360"/>
 <!-- auth / data -->
@@ -80,14 +92,16 @@ table{border-collapse:collapse;font-size:13px;margin-top:16px;background:#fff}td
 <path class="e" d="M560,230 H595 V215 H1650 V90"/>
 <path class="e" d="M1530,65 H1570"/>
 </svg>
-<p class="sub">Not drawn, to keep it readable: hub, connectors, rpa-worker and order-workers also get tokens from keycloak; connectors and rpa-worker read/write documents in orchestration; rpa-worker downloads ChromeDriver from the Internet at run time.</p>
+<p class="sub">Not drawn, to keep it readable: hub, connectors, leo-idp-connector, leo-idp-hub and rpa-worker also get tokens from keycloak; the connectors and rpa-worker read/write documents in orchestration; rpa-worker downloads ChromeDriver from the Internet at run time. The demo process (processes/invoice-intake) only uses leo-idp-connector; rpa-worker and legacy-erp wait for the RPA step that comes after it.</p>
 <table>
 <tr><th>Flow</th><th>Who calls whom</th><th>Protocol</th></tr>
-<tr><td>External access</td><td>Browser → Cloudflare (Access) → tunnel → hub / identity / idp-studio / orchestration / keycloak / legacy-erp</td><td>HTTPS → internal HTTP</td></tr>
-<tr><td>Job worker</td><td>connectors, rpa-worker, order-workers, hub (worker IDP) → orchestration</td><td>REST /v2 + gRPC :26500</td></tr>
-<tr><td>Login / tokens</td><td>orchestration, hub, identity, connectors, rpa-worker, order-workers → keycloak</td><td>OIDC</td></tr>
-<tr><td>IDP</td><td>connectors → api.openai.com</td><td>HTTPS</td></tr>
-<tr><td>RPA</td><td>rpa-worker (Chrome headless) → legacy-erp</td><td>HTTP form/HTML</td></tr>
+<tr><td>External access</td><td>Browser → Cloudflare → tunnel → hub / identity / orchestration (Operate, Tasklist) / keycloak / leo-idp-hub / grafana / legacy-erp</td><td>HTTPS → internal HTTP</td></tr>
+<tr><td>Template design</td><td>leo-idp-hub → orchestration (deploy, start, search) and → hub public API v2 (publish element templates)</td><td>REST</td></tr>
+<tr><td>Job worker</td><td>leo-idp-connector, connectors, rpa-worker → orchestration</td><td>REST /v2 + gRPC :26500</td></tr>
+<tr><td>Login / tokens</td><td>orchestration, hub, identity, connectors, leo-idp-connector, leo-idp-hub, rpa-worker → keycloak</td><td>OIDC</td></tr>
+<tr><td>IDP</td><td>leo-idp-connector, connectors → api.openai.com</td><td>HTTPS</td></tr>
+<tr><td>Metrics</td><td>prometheus → leo-idp-connector :8080, leo-idp-hub :8081 (/actuator/prometheus); grafana → prometheus</td><td>HTTP</td></tr>
+<tr><td>RPA (next step)</td><td>rpa-worker (Chrome headless) → legacy-erp</td><td>HTTP form/HTML</td></tr>
 <tr><td>Hub internals</td><td>hub → hub-db, hub-websockets, mailpit</td><td>JDBC, Pusher, SMTP</td></tr>
 <tr><td>Identity</td><td>keycloak, identity → postgres</td><td>JDBC</td></tr>
 </table>

@@ -21,5 +21,5 @@ Living notes: add my own answers after each project.
 - Design a refund saga for when the accounting step fails after the goods have shipped?
 
 ## Risks / limits to state plainly
-- The demo is single node, no auth: it only proves semantics, not scale.
-- The agent uses a scripted planner when offline; the LLM version needs an API key.
+- The stack runs on one VPS with one broker partition: it proves behaviour and integration, not scale.
+- Extraction quality is measured on a small invented corpus (processes/invoice-intake), not on real supplier documents.

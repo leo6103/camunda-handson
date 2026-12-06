@@ -133,13 +133,12 @@ How it is wired (Hub 8.10 public API v2, `/api/v2/{workspaces,projects,files,ver
 
 ## Proof that it works
 
-Recorded walkthrough: [walkthrough.mp4](../../docs/leo-idp-hub/media/walkthrough.mp4) (create project, upload, typed
-fields, extract, test cases, validate 6/6, publish v1, create + deploy process, run it, then the same template and
-BPMN loaded into the real Camunda Hub). Screens:
-[extract](../../docs/leo-idp-hub/media/extract.jpg), [validate](../../docs/leo-idp-hub/media/validate.jpg),
-[process run](../../docs/leo-idp-hub/media/process-run.jpg),
-[Camunda Hub shows "Template: Applied"](../../docs/leo-idp-hub/media/camunda-hub-template-applied.jpg).
-Generated artifacts in [docs/leo-idp-hub/artifacts](../../docs/leo-idp-hub/artifacts).
+Screens of the seeded demo (`processes/invoice-intake/seed.mjs`): [upload documents](../../docs/leo-idp-hub/media/documents.jpg)
+(the corpus, test cases marked), [extract data](../../docs/leo-idp-hub/media/extract.jpg) (value, verdict, certainty,
+page and quote per field), [validate extraction](../../docs/leo-idp-hub/media/validate.jpg) (55/55 fields over 11 test
+documents), [versions](../../docs/leo-idp-hub/media/versions.jpg) (published to the organization, in Camunda Hub, the
+minimal process built from it).
+Generated artifacts (the published template and the minimal process) in [docs/leo-idp-hub/artifacts](../../docs/leo-idp-hub/artifacts).
 
 | Level | What | Result |
 |---|---|---|

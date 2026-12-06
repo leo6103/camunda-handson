@@ -33,6 +33,7 @@ export default function ProjectPage() {
   const [reviewQueue, setReviewQueue] = useState([]);
   const [versionsKey, setVersionsKey] = useState(0);
   const [publishing, setPublishing] = useState(false);
+  const [missing, setMissing] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -42,11 +43,24 @@ export default function ProjectPage() {
       setReviewQueue(q);
       setValidation((cur) => cur ?? v.validation ?? null);
       setComparison((cur) => cur ?? (v.comparison?.length ? v.comparison : null));
-    } catch (e) { notify('error', 'Cannot load project', e.message); }
+    } catch (e) {
+      // a deleted project (an old link or tab) is not an error to report, just say so
+      if (/not found|404/i.test(e.message)) setMissing(true);
+      else notify('error', 'Cannot load project', e.message);
+    }
   }, [id, notify]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { setCrumb(project?.name ?? null); return () => setCrumb(null); }, [project?.name, setCrumb]);
 
+  if (missing) {
+    return (
+      <div className="lh-page-head" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '.75rem' }}>
+        <h1 className="lh-h1" style={{ margin: 0 }}>Project not found</h1>
+        <p className="lh-muted">This IDP project does not exist any more (it was deleted, or the link is old).</p>
+        <Button kind="tertiary" onClick={() => navigate('/')}>Back to IDP projects</Button>
+      </div>
+    );
+  }
   if (!project) return <InlineLoading description="Loading project..." />;
   const go = (t, query = '') => navigate(`/projects/${id}/${t}${query}`);
   const ctx = { project, setProject, documents, reload: load, validation, setValidation, comparison, setComparison, reviewQueue, reloadReview: load, go };

@@ -1,0 +1,149 @@
+{
+  "$schema" : "https://unpkg.com/@camunda/zeebe-element-templates-json-schema/resources/schema.json",
+  "name" : "Supplier invoice",
+  "id" : "leo-idp-supplier-invoice-6bfa6187",
+  "version" : 1,
+  "description" : "Header of a supplier invoice. The field names are the inputs of the RPA script rpa/post-invoice-legacy-erp.robot, so a later RPA step reads extractedData.* as is.",
+  "category" : {
+    "id" : "leoIdp",
+    "name" : "Leo IDP Hub"
+  },
+  "appliesTo" : [ "bpmn:Task" ],
+  "elementType" : {
+    "value" : "bpmn:ServiceTask"
+  },
+  "engines" : {
+    "camunda" : "^8.8"
+  },
+  "groups" : [ {
+    "id" : "input",
+    "label" : "Document"
+  }, {
+    "id" : "output",
+    "label" : "Output"
+  }, {
+    "id" : "error",
+    "label" : "Error handling"
+  }, {
+    "id" : "retries",
+    "label" : "Retries"
+  } ],
+  "properties" : [ {
+    "type" : "Hidden",
+    "value" : "leo:idp-extract:1",
+    "binding" : {
+      "type" : "zeebe:taskDefinition",
+      "property" : "type"
+    }
+  }, {
+    "type" : "Hidden",
+    "value" : "=[{\"name\":\"supplier\",\"type\":\"STRING\",\"prompt\":\"Legal name of the company that issued the document (the seller), as printed at the top\",\"required\":false},{\"name\":\"invoiceNumber\",\"type\":\"STRING\",\"prompt\":\"The invoice number, labelled Invoice No. or So hoa don; null if the document is not an invoice\",\"required\":true,\"pattern\":\"^[A-Z][A-Z0-9-]*[0-9]$\"},{\"name\":\"purchaseOrder\",\"type\":\"STRING\",\"prompt\":\"The buyer's purchase order number (PO), null if none is printed\",\"required\":false,\"pattern\":\"^PO-[0-9]+$\"},{\"name\":\"totalAmount\",\"type\":\"NUMBER\",\"prompt\":\"The amount to pay: the grand total including tax and after discounts (TOTAL, AMOUNT DUE, Tong cong thanh toan), as a number\",\"required\":true},{\"name\":\"currency\",\"type\":\"STRING\",\"prompt\":\"ISO currency code of the total, e.g. USD, EUR, VND\",\"required\":true,\"allowedValues\":[\"USD\",\"EUR\",\"VND\"]}]",
+    "binding" : {
+      "type" : "zeebe:input",
+      "name" : "fields"
+    }
+  }, {
+    "type" : "Hidden",
+    "value" : "gpt-4.1",
+    "binding" : {
+      "type" : "zeebe:input",
+      "name" : "model"
+    }
+  }, {
+    "label" : "Document",
+    "description" : "FEEL expression returning a Camunda document reference",
+    "group" : "input",
+    "type" : "Text",
+    "feel" : "required",
+    "value" : "=document",
+    "binding" : {
+      "type" : "zeebe:input",
+      "name" : "document"
+    },
+    "constraints" : {
+      "notEmpty" : true
+    }
+  }, {
+    "type" : "Hidden",
+    "value" : "pdfBox",
+    "binding" : {
+      "type" : "zeebe:input",
+      "name" : "extractor"
+    }
+  }, {
+    "type" : "Hidden",
+    "value" : "{{secrets.IDP_OPENAI_COMPATIBLE_ENDPOINT}}",
+    "binding" : {
+      "type" : "zeebe:input",
+      "name" : "endpoint"
+    }
+  }, {
+    "type" : "Hidden",
+    "value" : "{{secrets.IDP_OPENAI_COMPATIBLE_HEADERS}}",
+    "binding" : {
+      "type" : "zeebe:input",
+      "name" : "headers"
+    }
+  }, {
+    "type" : "Hidden",
+    "value" : "0.5",
+    "binding" : {
+      "type" : "zeebe:taskHeader",
+      "key" : "leoConfidenceThreshold"
+    }
+  }, {
+    "type" : "Hidden",
+    "value" : "leo-idp-supplier-invoice-6bfa6187",
+    "binding" : {
+      "type" : "zeebe:taskHeader",
+      "key" : "leoTemplateId"
+    }
+  }, {
+    "type" : "Hidden",
+    "value" : "1",
+    "binding" : {
+      "type" : "zeebe:taskHeader",
+      "key" : "leoTemplateVersion"
+    }
+  }, {
+    "label" : "Result expression",
+    "group" : "output",
+    "type" : "Text",
+    "feel" : "required",
+    "description" : "Typed values in extractedData; extractionMissingFields and extractionLowConfidenceFields say what a person must check",
+    "value" : "={\n  extractedData: {\n    supplier: {x: get value(extractedFields, \"supplier\"), s: if x = null then null else trim(string(x)), v: if s = null or s = \"\" then null else s}.v,\n    invoiceNumber: {x: get value(extractedFields, \"invoiceNumber\"), s: if x = null then null else trim(string(x)), v: if s = null or s = \"\" then null else s}.v,\n    purchaseOrder: {x: get value(extractedFields, \"purchaseOrder\"), s: if x = null then null else trim(string(x)), v: if s = null or s = \"\" then null else s}.v,\n    totalAmount: {x: get value(extractedFields, \"totalAmount\"), v: if x = null then null else if x instance of number then x else number(replace(string(x), \"[^0-9.-]\", \"\"))}.v,\n    currency: {x: get value(extractedFields, \"currency\"), s: if x = null then null else trim(string(x)), v: if s = null or s = \"\" then null else s}.v\n  },\n  extractionMissingFields: (for n in [\"invoiceNumber\", \"totalAmount\", \"currency\"] return if get value(extractedData, n) = null then n else null)[item != null],\n  extractionLowConfidenceFields: (for n in [\"supplier\", \"invoiceNumber\", \"purchaseOrder\", \"totalAmount\", \"currency\"] return {d: get value(fieldDetails, n), v: get value(extractedData, n), low: v != null and d != null and ((d.confidence != null and d.confidence < 0.5) or d.grounded = false), r: if low then n else null}.r)[item != null],\n  extractionInvalidFields: ([if {v: get value(extractedData, \"invoiceNumber\"), bad: v != null and v instance of string and (not(matches(v, \"^[A-Z][A-Z0-9-]*[0-9]$\")))}.bad then \"invoiceNumber\" else null, if {v: get value(extractedData, \"purchaseOrder\"), bad: v != null and v instance of string and (not(matches(v, \"^PO-[0-9]+$\")))}.bad then \"purchaseOrder\" else null, if {v: get value(extractedData, \"currency\"), bad: v != null and v instance of string and (not(list contains([\"usd\", \"eur\", \"vnd\"], lower case(v))))}.bad then \"currency\" else null])[item != null],\n  extractionDetails: fieldDetails,\n  extractionMetadata: metadata\n}",
+    "binding" : {
+      "type" : "zeebe:taskHeader",
+      "key" : "resultExpression"
+    }
+  }, {
+    "label" : "Error expression",
+    "group" : "error",
+    "type" : "Text",
+    "feel" : "required",
+    "description" : "Connector failures become BPMN error EXTRACTION_FAILED with variables extractionError (message) and extractionErrorCode (PDF_UNREADABLE, NO_TEXT_LAYER, UNSUPPORTED_DOCUMENT, OPENAI_ERROR, ...)",
+    "value" : "=if error = null then null else bpmnError(\"EXTRACTION_FAILED\", error.message, {extractionError: error.message, extractionErrorCode: error.code})",
+    "binding" : {
+      "type" : "zeebe:taskHeader",
+      "key" : "errorExpression"
+    }
+  }, {
+    "label" : "Retries",
+    "group" : "retries",
+    "type" : "String",
+    "value" : "3",
+    "binding" : {
+      "type" : "zeebe:taskDefinition",
+      "property" : "retries"
+    }
+  }, {
+    "label" : "Retry backoff",
+    "group" : "retries",
+    "type" : "String",
+    "value" : "PT5S",
+    "binding" : {
+      "type" : "zeebe:taskHeader",
+      "key" : "retryBackoff"
+    }
+  } ]
+}

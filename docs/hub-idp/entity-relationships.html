@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Hub IDP project: how the entities relate</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,Segoe UI,Helvetica,Arial,sans-serif;background:#fafafa;color:#161616;padding:28px 36px 60px;max-width:1300px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:30px 0 8px}p{margin:6px 0}.mut{color:#6b6b6b}
+code{font:12px ui-monospace,Menlo,monospace;background:#f0f0f0;padding:1px 5px;border-radius:3px}
+.proj{background:#fff;border:2px solid #0f62fe;border-radius:10px;padding:14px 16px}
+.proj>h3{margin:0 0 10px;font:600 14px ui-monospace,Menlo,monospace;color:#0f62fe}
+.cols{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+.box{border-radius:8px;padding:10px 12px;border:1.5px solid}.box h4{margin:0 0 4px;font-size:13.5px}.box small{display:block;color:#555;font-size:12px}
+.doc{border-color:#b28600;background:#fffaf0}.fld{border-color:#198038;background:#f4fbf6}.tpl{border-color:#007d79;background:#f2fbfb}
+.card{display:inline-block;background:#fff;border:1px solid #ddd;border-radius:5px;padding:2px 8px;margin:4px 4px 0 0;font-size:12px}
+.rel{display:inline-block;font:600 11px ui-monospace,Menlo,monospace;color:#fff;background:#6f6f6f;border-radius:9px;padding:1px 8px;margin-bottom:6px}
+.grid{margin-top:14px;border:2px dashed #da1e28;border-radius:10px;background:#fff;padding:12px 14px}
+.grid>h3{margin:0 0 4px;font-size:14px;color:#a2191f}
+table{border-collapse:collapse;width:100%;margin-top:8px;background:#fff}th,td{border:1px solid #e0e0e0;padding:8px 10px;vertical-align:top;text-align:left}
+th{background:#f4f4f4;font-size:12px}td.doc2{background:#fffaf0;font-weight:600}
+.exp{display:block;color:#7a5b00}.res{display:block;color:#a2191f}.pass{color:#0e6027;font-weight:600}.none{color:#8d8d8d;font-style:italic}
+.ok{background:#f4fbf6}.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+ul{margin:6px 0 6px 20px;padding:0}li{margin:3px 0}
+</style></head><body>
+<h1>One IDP project, and everything that hangs off it</h1>
+<p class="mut">Real data from <b>Leo debug / Docs 01</b> in Hub 8.10.9. Boxes inside the blue frame all carry <code>idp_project_id</code>.</p>
+
+<h2>1. The shape</h2>
+<div class="proj"><h3>idp_projects · "Docs 01" · provider OPENAI · method UNSTRUCTURED_DATA</h3>
+<div class="cols">
+ <div class="box doc"><span class="rel">1 : N</span><h4>Documents (samples)</h4><small><code>idp_documents</code> → <code>documents</code> / <code>local_documents</code> (the PDF)</small>
+  <span class="card">Phan Khoi Nguyen - Resume.pdf</span></div>
+ <div class="box fld"><span class="rel">1 : N</span><h4>Fields (what to extract)</h4><small><code>idp_extraction_fields</code> + prompt row; name unique per project</small>
+  <span class="card">fullName</span><span class="card">currentTitle</span><span class="card">email</span></div>
+ <div class="box tpl"><span class="rel">1 : 1 per model</span><h4>Template (what Publish makes)</h4><small><code>idp_connector_template_metadata</code> → <code>files</code> draft → <code>element_template_versions</code></small>
+  <span class="card">gpt-4.1 → template v1</span></div>
+</div>
+<div class="grid"><h3>Test-case grid = every (document × field) pair</h3>
+<p class="mut" style="margin:0">Not a table of its own. It exists only through two tables that both key on (document, field): the <b>expected</b> value you type, and the <b>result</b> the model produced.</p>
+<table><tr><th>Document \ Field</th><th>fullName</th><th>currentTitle</th><th>email</th></tr>
+<tr><td class="doc2">Resume.pdf</td>
+<td class="ok"><span class="exp">expected: Phan Khoi Nguyen</span><span class="res">result (gpt-4.1): Phan Khoi Nguyen <span class="pass">PASS</span></span></td>
+<td><span class="none">no expected value, no result yet</span></td><td><span class="none">no expected value, no result yet</span></td></tr></table></div>
+</div>
+
+<h2>2. What each part is, and the key that identifies it</h2>
+<table><tr><th>Concept</th><th>Table</th><th>Identified by</th><th>Meaning</th></tr>
+<tr><td>Document</td><td><code>idp_documents</code></td><td>id (project + file)</td><td>A sample file you upload to design and test with. Not part of the template.</td></tr>
+<tr><td>Field</td><td><code>idp_extraction_fields</code> + <code>idp_unstructured_extraction_fields</code></td><td>(project, name) unique</td><td>One value to extract, with its prompt and type. Becomes one entry of <code>taxonomyItems</code> in the template.</td></tr>
+<tr><td>Expected value</td><td><code>idp_document_extraction_field_values</code></td><td>(document, field)</td><td>The right answer for that cell, typed by a person. This is what makes a "test case".</td></tr>
+<tr><td>Result</td><td><code>idp_unstructured_extraction_test_case_results</code></td><td>(document, field, <b>model</b>)</td><td>What the model returned for that cell, with <code>status</code> PASS or FAIL against the expected value. One row per model, overwritten on each run: there is no run history.</td></tr>
+<tr><td>Template</td><td><code>idp_connector_template_metadata</code></td><td>(project, <b>model</b>) unique</td><td>The publishable artefact. One per model, so a project can hold gpt-4.1 and gpt-4o-mini templates side by side.</td></tr></table>
+
+<h2>3. Answering the three things you were unsure about</h2>
+<div class="two">
+<div class="box" style="border-color:#8d8d8d;background:#fff"><h4>Test case run</h4>
+<ul><li>A "run" is the Validate extraction tab filling the <b>Result</b> column for every cell that has an expected value.</li>
+<li>Result is keyed by model, so running gpt-4.1 and then gpt-4o-mini keeps two rows per cell. That is how models get compared.</li>
+<li>Running the same model again <b>replaces</b> its row. History is not kept.</li></ul></div>
+<div class="box" style="border-color:#8d8d8d;background:#fff"><h4>Fields</h4>
+<ul><li>Belong to the project, not to a document: the same fields apply to every document.</li>
+<li>They are the columns of the grid, and they are copied into the template when you Publish.</li>
+<li>Structured extraction adds a second child row (key, confidence, geometry) instead of a prompt.</li></ul></div>
+<div class="box" style="border-color:#8d8d8d;background:#fff"><h4>Verification (Validate extraction)</h4>
+<ul><li>= expected value vs result, per cell, giving PASS or FAIL and an overall pass rate.</li>
+<li>It only judges cells that have an expected value (here 1 of 3).</li>
+<li>It never changes the template; publishing is separate.</li></ul></div>
+<div class="box" style="border-color:#8d8d8d;background:#fff"><h4>Your reading, corrected</h4>
+<ul><li>Project has many documents: <b>right</b>.</li>
+<li>Project has one template: <b>almost</b>. One per (project, model), and each can have several published versions.</li>
+<li>Also: the project has many fields, and the test grid sits between documents and fields.</li></ul></div>
+</div>
+<p class="mut" style="margin-top:18px">Read from the schema (primary and unique keys) and the real rows. How the UI orders its tabs, and whether a plain Extract (not Validate) writes a result row, was not captured.</p>
+</body></html>

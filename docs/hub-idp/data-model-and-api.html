@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Camunda Hub IDP: data model and APIs</title>
+<style>
+:root{--bg:#fafafa;--ink:#161616;--mut:#6b6b6b;--line:#8d8d8d}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 -apple-system,Segoe UI,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);padding:28px 36px 60px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:34px 0 10px}p.sub{color:var(--mut);margin:0 0 18px;max-width:1000px}
+.canvas{position:relative;width:1500px;height:897px;background:#fff;border:1px solid #e0e0e0;border-radius:8px}
+svg{position:absolute;inset:0;width:100%;height:100%}.edge{stroke:var(--line);stroke-width:1.4;fill:none}.elab{font-size:11px;fill:#555}
+.ent{position:absolute;background:#fff;border:1.5px solid #bbb;border-radius:6px;font-size:12px;overflow:hidden}
+.ent b{display:block;overflow-wrap:anywhere;padding:6px 9px;font:600 12.5px ui-monospace,Menlo,monospace;color:#fff}
+.ent div{padding:2px 9px;border-top:1px solid #f0f0f0;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;color:#333}
+.app{border-color:#0f62fe}.app b{background:#0f62fe}.ext{border-color:#198038}.ext b{background:#198038}.cls{border-color:#8a3ffc}.cls b{background:#8a3ffc}
+.doc{border-color:#b28600}.doc b{background:#b28600}.res{border-color:#da1e28}.res b{background:#da1e28}.tpl{border-color:#007d79}.tpl b{background:#007d79}
+.ext2{border:1.5px dashed #8d8d8d}.ext2 b{background:#6f6f6f}
+.legend span{display:inline-block;margin-right:16px}.legend i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+table{border-collapse:collapse;width:100%;max-width:1500px;background:#fff;border:1px solid #e0e0e0}th,td{border-bottom:1px solid #eee;padding:7px 10px;text-align:left;vertical-align:top}
+th{background:#f4f4f4;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#555}code{font:12px ui-monospace,Menlo,monospace;background:#f2f2f2;padding:1px 4px;border-radius:3px}
+.tag{font-size:11px;padding:1px 7px;border-radius:9px;background:#e8daff;color:#491d8b}.tag.g{background:#defbe6;color:#0e6027}.tag.o{background:#fff2e8;color:#8a3800}
+.flow{display:flex;gap:0;flex-wrap:wrap;align-items:stretch;max-width:1500px}.step{flex:1;min-width:190px;background:#fff;border:1px solid #e0e0e0;padding:10px 12px;margin-right:-1px}
+.step b{display:block;margin-bottom:3px}.note{color:var(--mut);font-size:12.5px;max-width:1100px;margin-top:10px}
+</style></head><body>
+<h1>Camunda Hub IDP: data model, APIs, UI</h1>
+<p class="sub">Read from the Hub 8.10.9 database schema (<code>idp_*</code> tables, foreign keys) and the controller classes in the Hub jars. Sample data is the real project <b>Leo debug / Docs 01</b>. Arrows point from the child (holds the foreign key) to the parent.</p>
+
+<div class="legend"><span><i style="background:#0f62fe"></i>container</span><span><i style="background:#198038"></i>extraction design</span><span><i style="background:#8a3ffc"></i>classification</span><span><i style="background:#b28600"></i>documents and expected values</span><span><i style="background:#da1e28"></i>test results</span><span><i style="background:#007d79"></i>published template</span><span><i style="background:#6f6f6f"></i>Hub core (dashed)</span></div>
+<h2>1. Data model</h2>
+<div class="canvas"><svg><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8d8d8d"/></marker></defs>
+<path d="M195,230 L195,174" class="edge" marker-end="url(#ar)"/>
+<text x="199" y="198" class="elab">1 application : N projects</text>
+<path d="M400,75 L360,294" class="edge" marker-end="url(#ar)"/>
+<path d="M400,176 L360,294" class="edge" marker-end="url(#ar)"/>
+<path d="M400,306 L360,294" class="edge" marker-end="url(#ar)"/>
+<text x="384" y="296" class="elab">N fields</text>
+<path d="M770,276 L730,306" class="edge" marker-end="url(#ar)"/>
+<text x="754" y="288" class="elab">1:1</text>
+<path d="M770,422 L730,306" class="edge" marker-end="url(#ar)"/>
+<text x="754" y="360" class="elab">1:1</text>
+<path d="M195,440 L195,357" class="edge" marker-end="url(#ar)"/>
+<text x="199" y="394" class="elab">N documents</text>
+<path d="M195,598 L195,660" class="edge" marker-end="url(#ar)"/>
+<path d="M400,525 L360,519" class="edge" marker-end="url(#ar)"/>
+<path d="M565,470 L565,353" class="edge" marker-end="url(#ar)"/>
+<path d="M770,584 L360,519" class="edge" marker-end="url(#ar)"/>
+<path d="M770,584 L730,306" class="edge" marker-end="url(#ar)"/>
+<path d="M770,785 L360,519" class="edge" marker-end="url(#ar)"/>
+<path d="M770,785 L730,306" class="edge" marker-end="url(#ar)"/>
+<path d="M400,804 L360,519" class="edge" marker-end="url(#ar)"/>
+<path d="M1140,94 L360,294" class="edge" marker-end="url(#ar)"/>
+<text x="754" y="190" class="elab">1 per project</text>
+<path d="M1305,157 L1305,200" class="edge" marker-end="url(#ar)"/>
+<path d="M1305,440 L1305,157" class="edge" marker-end="url(#ar)"/>
+<text x="1309" y="294" class="elab">same template_id</text>
+<path d="M195,719 L195,780" class="edge" marker-end="url(#ar)"/>
+<text x="199" y="746" class="elab">bytes</text></svg>
+<div class="ent app" style="left:30px;top:30px;width:330px"><b>idp_applications  (UI: IDP application)</b><div>id</div><div>name</div><div>project_id → projects  (= UI Workspace)</div><div>folder_id → folders</div><div>cluster_id</div><div>environment_id</div></div>
+<div class="ent app" style="left:30px;top:230px;width:330px"><b>idp_projects  (UI: IDP project)</b><div>id</div><div>name</div><div>idp_application_id → idp_applications</div><div>description</div><div>provider  (OPENAI …)</div></div>
+<div class="ent ext" style="left:400px;top:30px;width:330px"><b>idp_extraction_projects</b><div>id → idp_projects</div><div>extraction_method  (UNSTRUCTURED_DATA | STRUCTURED…)</div></div>
+<div class="ent cls" style="left:400px;top:130px;width:330px"><b>idp_classification_projects</b><div>id → idp_projects</div><div>document_types</div><div>fallback_output_value</div></div>
+<div class="ent ext" style="left:400px;top:260px;width:330px"><b>idp_extraction_fields</b><div>id</div><div>name</div><div>idp_project_id → idp_projects</div></div>
+<div class="ent ext" style="left:770px;top:230px;width:330px"><b>idp_unstructured_extraction_fields</b><div>id → idp_extraction_fields</div><div>type  (STRING …)</div><div>llm_prompt_description</div></div>
+<div class="ent ext" style="left:770px;top:350px;width:330px"><b>idp_structured_extraction_fields</b><div>id → idp_extraction_fields</div><div>original_key</div><div>replaced_name</div><div>confidence</div><div>geometry</div><div>active</div></div>
+<div class="ent doc" style="left:30px;top:440px;width:330px"><b>idp_documents</b><div>id</div><div>document_id → documents</div><div>idp_project_id → idp_projects</div><div>cluster_document_id / _store_id / _type / _expires_at / _content_hash</div><div>default_extraction_document</div><div>expected_document_type</div></div>
+<div class="ent doc" style="left:400px;top:470px;width:330px"><b>idp_document_extraction_field_values</b><div>idp_document_id → idp_documents</div><div>idp_extraction_field_id → idp_extraction_fields</div><div>expected_value  (ground truth)</div><div>expected_value_null</div></div>
+<div class="ent res" style="left:770px;top:520px;width:330px"><b>idp_unstructured_extraction_test_case_results</b><div>idp_document_id → idp_documents</div><div>idp_extraction_field_id → idp_extraction_fields</div><div>llm_model_id</div><div>extracted_value / _null</div><div>status  (PASS | FAIL)</div></div>
+<div class="ent res" style="left:770px;top:730px;width:330px"><b>idp_structured_extraction_test_case_results</b><div>idp_document_id → idp_documents</div><div>idp_extraction_field_id → idp_extraction_fields</div><div>extracted_value / _null</div><div>confidence</div></div>
+<div class="ent res" style="left:400px;top:740px;width:330px"><b>idp_classification_test_case_results</b><div>idp_document_id → idp_documents</div><div>llm_model_id</div><div>extracted_value / _null</div><div>confidence, reasoning</div><div>status, tokens, latency</div></div>
+<div class="ent tpl" style="left:1140px;top:30px;width:330px"><b>idp_connector_template_metadata</b><div>id → files  (element template)</div><div>template_id</div><div>llm_model_id</div><div>idp_project_id → idp_projects</div><div>extraction_engine  (PDF_BOX …)</div></div>
+<div class="ent ext2" style="left:1140px;top:200px;width:330px"><b>files  (Hub core)</b><div>element-template file of the project</div><div>versions published from it</div></div>
+<div class="ent ext2" style="left:30px;top:660px;width:330px"><b>documents  (Hub core)</b><div>file bytes stored by Hub</div></div>
+<div class="ent tpl" style="left:1140px;top:440px;width:330px"><b>element_template_versions  (Hub core)</b><div>id</div><div>template_id  (= template id in the JSON, no FK)</div><div>version</div><div>one row per published version</div><div>read by the "Choose element template" list</div></div>
+<div class="ent ext2" style="left:30px;top:780px;width:330px"><b>local_documents  (Hub core)</b><div>id</div><div>content  (the PDF bytes, bytea)</div></div>
+<div class="ent ext2" style="left:1140px;top:300px;width:330px"><b>classification types</b><div>idp_global_document_classification_types</div><div>idp_custom_document_classification_types</div><div>idp_document_classification_type_exclusions</div></div></div>
+<p class="note">Notes: a field is two tables (a base row plus one row of the method-specific table). A test case has no table of its own: it is a (document, field) pair, with the expected value in <code>idp_document_extraction_field_values</code> and each validation result in a <code>*_test_case_results</code> table. Structured extraction keeps geometry and confidence per field; unstructured keeps only the prompt.</p>
+
+<h2>1b. The two buttons you asked about</h2>
+<table><tr><th>Action</th><th>What it really does</th><th>Tables written</th></tr>
+<tr><td><b>Upload documents</b></td><td>Stores the PDF itself in Hub (name, mime type, size, bytes) and links it to the IDP project as a sample document. It is a design-time sample, not part of the template. A second copy goes to the cluster document store only when you extract.</td><td><code>documents</code> (metadata) + <code>local_documents</code> (bytes) + <code>idp_documents</code> (link to the project)</td></tr>
+<tr><td><b>Publish</b></td><td>Takes the project's draft element template (a <code>CONNECTOR_TEMPLATE</code> file generated from the fields, prompts and model) and registers its current version so any BPMN in the organization can pick it. It does not publish documents, expected values or test results.</td><td><code>files</code> (draft, content JSON, <code>version</code>) then <code>element_template_versions</code> (template_id + version). Docs 01 is published as v1.</td></tr></table>
+<p class="note">Model groups: Upload = "documents and expected values" (gold). Publish = "published template" (teal). The draft JSON for Docs 01 holds job type <code>io.camunda:idp-unstructured-connector-template:1</code>, <code>taxonomyItems</code> (the 3 fields with prompts), and <code>{"modelId":"gpt-4.1","maxTokens":512}</code>.</p>
+<h2>1c. Naming: UI words vs table names</h2>
+<table><tr><th>UI word</th><th>Example</th><th>Table</th><th>Why the names differ</th></tr>
+<tr><td>Workspace</td><td>Order Operations</td><td><code>projects</code></td><td>8.10 renamed Project to Workspace in the UI; the table kept the old name</td></tr>
+<tr><td>Project</td><td>Invoice Approval, CV Screening, Leo IDP Hub</td><td><code>hub_projects</code></td><td>the old "process application"</td></tr>
+<tr><td>IDP application</td><td>Leo debug</td><td><code>idp_applications</code></td><td>sits directly in a workspace (<code>project_id</code> = workspace, <code>folder_id</code> empty); groups IDP projects and is what binds to an environment/cluster</td></tr>
+<tr><td>IDP project</td><td>Docs 01</td><td><code>idp_projects</code></td><td>one extraction or classification unit: its fields, sample documents, test cases and one element template</td></tr></table>
+<h2>2. Hub internal APIs (what the UI calls)</h2>
+<table><tr><th>Group</th><th>Endpoints (from controller classes)</th><th>Tables touched</th></tr>
+<tr><td>Application</td><td><code>/idp-applications</code>, <code>/idp-applications/import</code>, <code>/idp-applications/move</code>, export, list its projects</td><td>idp_applications, idp_projects</td></tr>
+<tr><td>Project</td><td><code>/idp-projects</code>, <code>/idp-projects/{id}</code> (get, update, delete), documents of a project, test case results, extraction method, versions list, draft connector template, update classification types</td><td>idp_projects, idp_extraction_projects, idp_classification_projects, idp_*_test_case_results</td></tr>
+<tr><td>Publish</td><td><code>/idp-projects/{id}/publish-extraction</code> (+ classification version create)</td><td>files, versions, idp_connector_template_metadata</td></tr>
+<tr><td>Field</td><td><code>/idp-extraction-fields</code> (create one or many, update, delete)</td><td>idp_extraction_fields + unstructured/structured child</td></tr>
+<tr><td>Document</td><td><code>/idp-documents/{id}</code> (get, delete, content), upload documents, <code>extractionFieldValues</code> (expected values)</td><td>idp_documents, documents, idp_document_extraction_field_values</td></tr>
+<tr><td>Run on cluster <span class="tag o">self-managed</span></td><td><code>SelfManagedIdpDeployV2Controller</code>: deploy process, create process instance, read instance variables, create job worker. <code>SelfManagedIdpDocumentController</code>: upload document to the cluster</td><td>idp_documents.cluster_document_*; nothing else is stored by the call itself</td></tr>
+<tr><td>Public API</td><td><code>PubIdpController</code>: <code>/idp-applications/import</code></td><td>idp_applications and children</td></tr></table>
+
+<h2>3. UI tab to data</h2>
+<table><tr><th>Tab</th><th>Reads / writes</th><th>Calls</th></tr>
+<tr><td>Upload documents</td><td>idp_documents, documents, cluster copy</td><td>upload documents, delete document</td></tr>
+<tr><td>Extract data</td><td>idp_extraction_fields (+ prompt or structured key)</td><td>field APIs; Extract button goes through the cluster (below)</td></tr>
+<tr><td>Validate extraction</td><td>expected values vs *_test_case_results</td><td>extractionFieldValues, test case results, cluster run</td></tr>
+<tr><td>Versions / Publish</td><td>files (element template), idp_connector_template_metadata</td><td>publish-extraction, versions list</td></tr></table>
+
+<h2>4. What happens on Extract (inferred, not yet captured on the wire)</h2>
+<div class="flow">
+<div class="step"><b>1 Hub UI</b>user clicks Extract on a document</div>
+<div class="step"><b>2 Hub backend</b>uploads the file to the cluster document store, deploys a test process, creates an instance with the document reference <span class="tag">cluster API</span></div>
+<div class="step"><b>3 Connectors container</b>IDP unstructured connector: PDFBox text, prompt built from field names + <code>llm_prompt_description</code> <span class="tag g">connector</span></div>
+<div class="step"><b>4 OpenAI</b>chat completion with the model from the template (<code>gpt-4.1</code>); key from platform secrets</div>
+<div class="step"><b>5 Back to Hub</b>a Hub job worker reads the instance variables, UI shows the values. Validate also writes <code>*_test_case_results</code></div></div>
+<p class="note">Steps 3 and 4 follow the connector's documented behaviour; the exact prompt text and whether a plain Extract writes to the database were not captured. Next check: run Extract once and read the connector log.</p>
+</body></html>

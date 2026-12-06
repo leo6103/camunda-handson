@@ -185,3 +185,4 @@ tr:hover .lh-row-actions, tr:focus-within .lh-row-actions { opacity: 1; }
 .cds--menu-button__trigger.cds--btn--primary { padding-inline: .9rem .7rem; }
 .cds--menu { border-radius: .5rem; box-shadow: 0 4px 16px rgba(0, 0, 0, .12); }
 .cds--menu-item__label { font-size: 14px; }
+.lh-bar-right .cds--menu-button__trigger { inline-size: auto; min-inline-size: 0; }
