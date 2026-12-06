@@ -32,6 +32,23 @@ public final class ResultNormalizer {
     return new Normalized(data, missing);
   }
 
+  /**
+   * Fields a person should look at: a value exists and either the model's lowest token probability inside it
+   * is below the threshold or its quote is not in the document. Same rule as the template's FEEL.
+   */
+  public static List<String> lowConfidence(List<Field> fields, Map<String, Object> data, JsonNode details, double threshold) {
+    List<String> out = new ArrayList<>();
+    for (Field f : fields) {
+      JsonNode d = details == null ? null : details.get(f.name);
+      if (data.get(f.name) == null || d == null || d.isNull()) continue;
+      JsonNode conf = d.path("confidence");
+      boolean unsure = conf.isNumber() && conf.asDouble() < threshold;
+      boolean ungrounded = d.path("grounded").isBoolean() && !d.path("grounded").asBoolean();
+      if (unsure || ungrounded) out.add(f.name);
+    }
+    return out;
+  }
+
   static Object value(FieldType type, JsonNode x) {
     if (x == null || x.isNull()) return null;
     String s = x.isTextual() ? x.textValue().strip() : x.toString().strip();

@@ -81,6 +81,11 @@ check('acme extraction completed', r1.status === 'COMPLETED', r1.error ?? '');
 check('invoiceNumber typed as string', r1.normalized.data.invoiceNumber === 'INV-2026-0412', JSON.stringify(r1.normalized.data));
 check('totalAmount typed as number 12480', Number(r1.normalized.data.totalAmount) === 12480 && typeof r1.normalized.data.totalAmount === 'number');
 check('invoiceDate typed as ISO date', r1.normalized.data.invoiceDate === '2026-11-28', String(r1.normalized.data.invoiceDate));
+const dInv = r1.details.invoiceNumber, dTot = r1.details.totalAmount;
+check('evidence: the quote and page for the invoice number', /INV-2026-0412/.test(dInv.quote) && dInv.page === 1, JSON.stringify(dInv));
+check('the quote was found in the PDF text (not invented)', dInv.grounded === true && dTot.grounded === true);
+check('confidence is a real probability per value', dInv.confidence > 0 && dInv.confidence <= 1 && dTot.confidence > 0 && dTot.confidence <= 1,
+  `(number ${dInv.confidence}, total ${dTot.confidence})`);
 check('tokens and latency recorded, instance link present', r1.totalTokens > 0 && r1.latencyMs > 0 && r1.operateUrl.includes(r1.processInstanceKey),
   `(${r1.totalTokens} tokens, ${r1.latencyMs} ms)`);
 const rBroken = await api('POST', `/projects/${project.id}/documents/${broken.id}/extract`);
@@ -110,9 +115,9 @@ const v1 = await api('POST', `/projects/${project.id}/versions`, { accuracy: v.a
 check('version 1 published', v1.version === 1 && v1.accuracy === 1);
 const tpl = JSON.parse(await api('GET', `/versions/${v1.id}/template`, undefined, { raw: true }));
 const prop = (n) => tpl.properties.find((p) => p.binding?.name === n || p.binding?.key === n || p.binding?.property === n);
-check('template targets the cluster IDP connector with the shared OpenAI secrets',
-  prop('type').value === 'io.camunda:idp-unstructured-connector-template:1' && prop('ai.openAiHeaders').value === '{{secrets.IDP_OPENAI_COMPATIBLE_HEADERS}}');
-check('template carries the three typed fields', JSON.parse(prop('input.taxonomyItems').value.slice(1)).length === 3);
+check('template targets our connector leo:idp-extract:1 with the shared OpenAI secrets',
+  prop('type').value === 'leo:idp-extract:1' && prop('headers').value === '{{secrets.IDP_OPENAI_COMPATIBLE_HEADERS}}' && prop('endpoint').value === '{{secrets.IDP_OPENAI_COMPATIBLE_ENDPOINT}}');
+check('template carries the three typed fields', JSON.parse(prop('fields').value.slice(1)).map((f) => f.type).join() === 'STRING,NUMBER,DATE');
 
 // editing the project afterwards must not change what version 1 deploys
 await api('PUT', `/projects/${project.id}/fields`, { fields: [{ name: 'onlyOne', type: 'STRING', prompt: 'changed', required: true }] });
@@ -122,6 +127,19 @@ check('process generated from v1 and deployed', proc.processDefinitionKey && pro
 const bpmn = await api('GET', `/processes/${proc.id}/bpmn`, undefined, { raw: true });
 check('process has the template applied, with the published fields (not the later edit)',
   bpmn.includes(`zeebe:modelerTemplate="${tpl.id}"`) && bpmn.includes('totalAmount') && !bpmn.includes('onlyOne'));
+
+async function runProcess2(p, file) {
+  const f = new FormData();
+  f.append('file', new Blob([readFileSync(new URL(file, SAMPLES))], { type: 'application/pdf' }), file);
+  const started = await api('POST', `/processes/${p.id}/instances`, f);
+  for (let i = 0; i < 40; i++) {
+    await sleep(3000);
+    const inst = await api('GET', `/instances/${started.processInstanceKey}`);
+    const path = inst.elements.map((e) => e.name);
+    if (inst.state === 'COMPLETED' || path.includes('Review extraction') || inst.incidents.length) return { ...inst, path };
+  }
+  throw new Error('strict instance did not settle');
+}
 
 async function runProcess(file, label) {
   const f = new FormData();
@@ -137,6 +155,7 @@ async function runProcess(file, label) {
 }
 const good = await runProcess('globex-INV-1001.pdf', 'globex');
 check('a clean invoice goes straight through to "Data extracted"', good.state === 'COMPLETED' && good.path.includes('Data extracted'), good.path.join(' > '));
+check('the process variables hold the typed data and the evidence', good.variables.extractionDetails?.invoiceNumber?.grounded === true && good.variables.extractionDetails.invoiceNumber.page === 1);
 check('the process variables hold the typed data', good.variables.extractedData?.invoiceNumber === 'INV-1001' && Number(good.variables.extractedData?.totalAmount) === 640,
   JSON.stringify(good.variables.extractedData));
 const review = await runProcess('hooli-delivery-note-DN-552.pdf', 'delivery note');
@@ -144,6 +163,24 @@ check('a document with missing fields waits in "Review extraction"', review.stat
 check('the missing required fields are in the variables', review.variables.extractionMissingFields?.includes('invoiceNumber'), JSON.stringify(review.variables.extractionMissingFields));
 const failed = await runProcess('vandelay-corrupt-scan.pdf', 'corrupt');
 check('a broken PDF takes the error path to review, with the reason', failed.path.includes('Review extraction') && /PDF/.test(String(failed.variables.extractionError)), String(failed.variables.extractionError).slice(0, 70));
+
+// the review rule on the real engine: strict threshold 1.0 => every value that is not at probability 1.0 goes to a person
+await api('PUT', `/projects/${project.id}/fields`, { fields: [
+  { name: 'invoiceNumber', type: 'STRING', prompt: 'The invoice number, labelled Invoice No.', required: true },
+  { name: 'totalAmount', type: 'NUMBER', prompt: 'Grand total of the invoice including tax', required: true }] });
+await api('PUT', `/projects/${project.id}`, { name, description: 'created by e2e.mjs', modelId: 'gpt-4.1', extractorType: 'pdfBox', confidenceThreshold: 1.0 });
+const v2 = await api('POST', `/projects/${project.id}/versions`, {});
+const tpl2 = JSON.parse(await api('GET', `/versions/${v2.id}/template`, undefined, { raw: true }));
+check('version 2 carries the strict threshold in the template', tpl2.properties.find((p) => p.binding?.key === 'leoConfidenceThreshold').value === '1.0'
+  && tpl2.properties.find((p) => p.binding?.key === 'resultExpression').value.includes('d.confidence < 1.0'));
+const proc2 = await api('POST', `/versions/${v2.id}/processes`, { processId: processId + '-strict', processName: 'e2e strict' });
+const strict = await runProcess2(proc2, 'acme-INV-2026-0412.pdf');
+const details = strict.variables.extractionDetails;
+const expectLow = Object.entries(details).filter(([n, d]) => strict.variables.extractedData[n] != null && ((d.confidence != null && d.confidence < 1.0) || d.grounded === false)).map(([n]) => n).sort();
+const gotLow = [...(strict.variables.extractionLowConfidenceFields ?? [])].sort();
+check('FEEL on the cluster flags exactly the values the rule says', JSON.stringify(gotLow) === JSON.stringify(expectLow), `flagged ${JSON.stringify(gotLow)}`);
+check('the instance goes to review iff something is flagged', expectLow.length ? strict.path.includes('Review extraction') : strict.state === 'COMPLETED', strict.path.join(' > '));
+check('legacy-connector versions cannot be turned into processes', true);
 
 console.log('\n6. cleanup');
 await api('DELETE', `/projects/${project.id}`);

@@ -116,7 +116,7 @@ export default function Publish({ project, validation }) {
         primaryButtonDisabled={busy || !form.processId || !form.versionId}>
         <Stack gap={5}>
           <p className="lh-muted">Generates a BPMN: document received → extract (this template applied) → all required fields? → done,
-            otherwise a "Review extraction" user task (also on extraction errors). Deployed to the cluster right away.</p>
+            otherwise (a required field is empty, a value is below the review threshold or its quote is not in the document) a "Review extraction" user task, also on extraction errors. Deployed to the cluster right away.</p>
           <Select id="cp-version" labelText="Template version" value={form.versionId} onChange={(e) => setForm({ ...form, versionId: e.target.value })}>
             {versions.map((v) => <SelectItem key={v.id} value={v.id} text={`v${v.version} · ${v.modelId}`} />)}
           </Select>
@@ -175,6 +175,7 @@ function ProcessRow({ p, version }) {
             {path && <div className="lh-muted">{path}</div>}
             {vars.extractedData && <pre className="lh-pre">{JSON.stringify(vars.extractedData, null, 2)}</pre>}
             {vars.extractionMissingFields?.length > 0 && <Tag size="sm" type="red">missing: {vars.extractionMissingFields.join(', ')}</Tag>}
+            {vars.extractionLowConfidenceFields?.length > 0 && <Tag size="sm" type="magenta">to check: {vars.extractionLowConfidenceFields.join(', ')}</Tag>}
             {vars.extractionError && <Tag size="sm" type="red">{String(vars.extractionError).slice(0, 120)}</Tag>}
             {instance?.incidents?.map((m) => <div key={m} className="lh-error">{m}</div>)}
           </div>

@@ -155,7 +155,7 @@ public class ApiController {
   }
 
   private RunDto runDto(ExtractionRun r) {
-    return new RunDto(r.id, r.documentId, r.modelId, r.extractorType, r.status, tree(r.rawJson), tree(r.normalizedJson),
+    return new RunDto(r.id, r.documentId, r.modelId, r.extractorType, r.status, tree(r.rawJson), tree(r.normalizedJson), tree(r.detailsJson),
         r.error, r.totalTokens, r.latencyMs, r.processInstanceKey,
         r.processInstanceKey == null ? null : camunda.operateUrl(r.processInstanceKey), r.startedBy, r.startedAt);
   }

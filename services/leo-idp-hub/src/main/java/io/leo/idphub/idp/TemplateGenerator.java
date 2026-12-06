@@ -11,15 +11,16 @@ import org.springframework.stereotype.Component;
 
 /**
  * Everything the hub generates for the cluster: the element template it publishes, the FEEL that
- * types the model's answer, a test process for design-time extraction and a starter process that
- * uses a published template. The runtime is the cluster's own IDP connector (job type below), with
- * the OpenAI-compatible secrets that Hub's IDP already uses, so the hub holds no LLM key.
+ * types the model's answer and routes doubtful values to a person, a test process for design-time
+ * extraction and a starter process that uses a published template. The runtime is our own connector
+ * (job type below, services/leo-idp-connector) with the OpenAI-compatible secrets that Hub's IDP
+ * already uses, so the hub holds no LLM key.
  */
 @Component
 public class TemplateGenerator {
 
-  public static final String CONNECTOR_TYPE = "io.camunda:idp-unstructured-connector-template:1";
-  public static final String CONNECTOR_TEMPLATE_ID = "io.camunda.connector.IdpUnstructuredExtractionOutBoundTemplate.v1";
+  /** Our connector. Templates published before it used io.camunda:idp-unstructured-connector-template:1. */
+  public static final String CONNECTOR_TYPE = "leo:idp-extract:1";
   public static final String SECRET_ENDPOINT = "{{secrets.IDP_OPENAI_COMPATIBLE_ENDPOINT}}";
   public static final String SECRET_HEADERS = "{{secrets.IDP_OPENAI_COMPATIBLE_HEADERS}}";
   public static final String TEST_PROCESS_ID = "leo-idp-extract-test";
@@ -36,21 +37,17 @@ public class TemplateGenerator {
 
   // ---- FEEL ----------------------------------------------------------------------------------
 
-  /** FEEL list literal of taxonomy items {name, prompt}; the prompt carries the type hint. */
-  public String taxonomyFeel(List<Field> fields) {
-    return "=" + taxonomyJson(fields);
+  /** The connector's {@code fields} input as a FEEL list: name, type, prompt (as the user wrote it) and required. */
+  public String fieldsFeel(List<Field> fields) {
+    return "=" + fieldsJson(fields);
   }
 
-  public String taxonomyJson(List<Field> fields) {
+  public String fieldsJson(List<Field> fields) {
     ArrayNode items = json.createArrayNode();
     for (Field f : fields) {
-      items.addObject().put("name", f.name).put("prompt", promptFor(f));
+      items.addObject().put("name", f.name).put("type", f.type.name()).put("prompt", f.prompt.strip()).put("required", f.required);
     }
     return items.toString();
-  }
-
-  public static String promptFor(Field f) {
-    return f.prompt.strip() + f.type.promptHint;
   }
 
   /** FEEL that coerces one raw answer to the field's type; mirrors {@link ResultNormalizer}. */
@@ -69,16 +66,23 @@ public class TemplateGenerator {
   }
 
   /**
-   * Result expression of the published template: typed values in {@code extractedData}, the names
-   * of required fields that came back empty in {@code extractionMissingFields}, token/latency in
-   * {@code extractionMetadata}.
+   * Result expression of the published template: typed values in {@code extractedData}; names of
+   * required fields that came back empty in {@code extractionMissingFields}; names of values the model
+   * was not sure about (token probability below the threshold) or whose quote is not in the document in
+   * {@code extractionLowConfidenceFields}; the connector's per-field evidence in {@code extractionDetails}.
    */
-  public String resultExpression(List<Field> fields) {
+  public String resultExpression(List<Field> fields, double threshold) {
     String data = fields.stream().map(f -> f.name + ": " + fieldFeel(f)).collect(Collectors.joining(",\n    "));
     String required = fields.stream().filter(f -> f.required).map(f -> feelString(f.name)).collect(Collectors.joining(", "));
+    String all = fields.stream().map(f -> feelString(f.name)).collect(Collectors.joining(", "));
+    String t = java.math.BigDecimal.valueOf(threshold).toPlainString();
     return "={\n  extractedData: {\n    " + data + "\n  },\n"
         // parentheses matter: "[for ...]" would be a list literal holding the loop's list, and the filter would not apply
         + "  extractionMissingFields: (for n in [" + required + "] return if get value(extractedData, n) = null then n else null)[item != null],\n"
+        + "  extractionLowConfidenceFields: (for n in [" + all + "] return {d: get value(fieldDetails, n), v: get value(extractedData, n),"
+        + " low: v != null and d != null and ((d.confidence != null and d.confidence < " + t + ") or d.grounded = false),"
+        + " r: if low then n else null}.r)[item != null],\n"
+        + "  extractionDetails: fieldDetails,\n"
         + "  extractionMetadata: metadata\n}";
   }
 
@@ -96,6 +100,7 @@ public class TemplateGenerator {
 
   /** An element template in the same shape as the ones Hub publishes, plus typed output. */
   public String elementTemplate(Project p, int version) {
+    double threshold = p.confidenceThreshold;
     ObjectNode t = json.createObjectNode();
     t.put("$schema", "https://unpkg.com/@camunda/zeebe-element-templates-json-schema/resources/schema.json");
     t.put("name", p.name);
@@ -114,24 +119,22 @@ public class TemplateGenerator {
 
     ArrayNode props = t.putArray("properties");
     hidden(props, CONNECTOR_TYPE, binding("zeebe:taskDefinition", "property", "type"));
-    hidden(props, taxonomyFeel(p.fields), input("input.taxonomyItems"));
-    hidden(props, "={\"modelId\": " + feelString(p.modelId) + "}", input("input.converseData"));
+    hidden(props, fieldsFeel(p.fields), input("fields"));
+    hidden(props, p.modelId, input("model"));
     ObjectNode doc = props.addObject();
     doc.put("label", "Document").put("description", "FEEL expression returning a Camunda document reference")
         .put("group", "input").put("type", "Text").put("feel", "required").put("value", "=document");
-    doc.set("binding", input("input.document"));
+    doc.set("binding", input("document"));
     doc.putObject("constraints").put("notEmpty", true);
-    hidden(props, p.extractorType, input("extractor.type"));
-    hidden(props, "openAi", input("ai.type"));
-    hidden(props, SECRET_ENDPOINT, input("ai.openAiEndpoint"));
-    hidden(props, SECRET_HEADERS, input("ai.openAiHeaders"));
-    hidden(props, "2", header("elementTemplateVersion"));
-    hidden(props, CONNECTOR_TEMPLATE_ID, header("elementTemplateId"));
+    hidden(props, p.extractorType, input("extractor"));
+    hidden(props, SECRET_ENDPOINT, input("endpoint"));
+    hidden(props, SECRET_HEADERS, input("headers"));
+    hidden(props, java.math.BigDecimal.valueOf(threshold).toPlainString(), header("leoConfidenceThreshold"));
 
     ObjectNode result = props.addObject();
     result.put("label", "Result expression").put("group", "output").put("type", "Text").put("feel", "required")
-        .put("description", "Typed values in extractedData, missing required fields in extractionMissingFields")
-        .put("value", resultExpression(p.fields));
+        .put("description", "Typed values in extractedData; extractionMissingFields and extractionLowConfidenceFields say what a person must check")
+        .put("value", resultExpression(p.fields, threshold));
     result.set("binding", header("resultExpression"));
     ObjectNode error = props.addObject();
     error.put("label", "Error expression").put("group", "error").put("type", "Text").put("feel", "required")
@@ -178,16 +181,15 @@ public class TemplateGenerator {
           <bpmn:extensionElements>
             <zeebe:taskDefinition type="%s" retries="1" />
             <zeebe:ioMapping>
-              <zeebe:input source="=taxonomyItems" target="input.taxonomyItems" />
-              <zeebe:input source="={&#34;modelId&#34;: modelId}" target="input.converseData" />
-              <zeebe:input source="=document" target="input.document" />
-              <zeebe:input source="=extractorType" target="extractor.type" />
-              <zeebe:input source="openAi" target="ai.type" />
-              <zeebe:input source="%s" target="ai.openAiEndpoint" />
-              <zeebe:input source="%s" target="ai.openAiHeaders" />
+              <zeebe:input source="=fields" target="fields" />
+              <zeebe:input source="=modelId" target="model" />
+              <zeebe:input source="=document" target="document" />
+              <zeebe:input source="=extractorType" target="extractor" />
+              <zeebe:input source="%s" target="endpoint" />
+              <zeebe:input source="%s" target="headers" />
             </zeebe:ioMapping>
             <zeebe:taskHeaders>
-              <zeebe:header key="resultExpression" value="={extractedFields: extractedFields, extractionMetadata: metadata}" />
+              <zeebe:header key="resultExpression" value="={extractedFields: extractedFields, fieldDetails: fieldDetails, extractionMetadata: metadata}" />
               <zeebe:header key="errorExpression" value="%s" />
             </zeebe:taskHeaders>
           </bpmn:extensionElements>
@@ -239,17 +241,15 @@ public class TemplateGenerator {
           <bpmn:extensionElements>
             <zeebe:taskDefinition type="%s" retries="3" />
             <zeebe:ioMapping>
-              <zeebe:input source="%s" target="input.taxonomyItems" />
-              <zeebe:input source="%s" target="input.converseData" />
-              <zeebe:input source="=document" target="input.document" />
-              <zeebe:input source="%s" target="extractor.type" />
-              <zeebe:input source="openAi" target="ai.type" />
-              <zeebe:input source="%s" target="ai.openAiEndpoint" />
-              <zeebe:input source="%s" target="ai.openAiHeaders" />
+              <zeebe:input source="%s" target="fields" />
+              <zeebe:input source="%s" target="model" />
+              <zeebe:input source="=document" target="document" />
+              <zeebe:input source="%s" target="extractor" />
+              <zeebe:input source="%s" target="endpoint" />
+              <zeebe:input source="%s" target="headers" />
             </zeebe:ioMapping>
             <zeebe:taskHeaders>
-              <zeebe:header key="elementTemplateVersion" value="2" />
-              <zeebe:header key="elementTemplateId" value="%s" />
+              <zeebe:header key="leoConfidenceThreshold" value="%s" />
               <zeebe:header key="resultExpression" value="%s" />
               <zeebe:header key="errorExpression" value="%s" />
               <zeebe:header key="retryBackoff" value="PT5S" />
@@ -259,9 +259,9 @@ public class TemplateGenerator {
           <bpmn:outgoing>F_ToGateway</bpmn:outgoing>
         </bpmn:serviceTask>""".formatted(
         xmlAttr("Extract: " + p.name), xmlAttr(tv.templateId), tv.version, CONNECTOR_TYPE,
-        xmlAttr(taxonomyFeel(p.fields)), xmlAttr("={\"modelId\": " + feelString(p.modelId) + "}"),
-        xmlAttr(p.extractorType), SECRET_ENDPOINT, SECRET_HEADERS, CONNECTOR_TEMPLATE_ID,
-        xmlAttr(resultExpression(p.fields)), xmlAttr(ERROR_EXPRESSION));
+        xmlAttr(fieldsFeel(p.fields)), xmlAttr(p.modelId), xmlAttr(p.extractorType), SECRET_ENDPOINT, SECRET_HEADERS,
+        java.math.BigDecimal.valueOf(p.confidenceThreshold).toPlainString(),
+        xmlAttr(resultExpression(p.fields, p.confidenceThreshold)), xmlAttr(ERROR_EXPRESSION));
     return """
         <?xml version="1.0" encoding="UTF-8"?>
         <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
@@ -279,7 +279,7 @@ public class TemplateGenerator {
               <bpmn:outgoing>F_Failed</bpmn:outgoing>
               <bpmn:errorEventDefinition errorRef="Err_Extraction" />
             </bpmn:boundaryEvent>
-            <bpmn:exclusiveGateway id="Gw_Complete" name="All required fields?" default="F_Incomplete">
+            <bpmn:exclusiveGateway id="Gw_Complete" name="Complete and sure?" default="F_Incomplete">
               <bpmn:incoming>F_ToGateway</bpmn:incoming><bpmn:outgoing>F_Complete</bpmn:outgoing><bpmn:outgoing>F_Incomplete</bpmn:outgoing>
             </bpmn:exclusiveGateway>
             <bpmn:userTask id="Task_Review" name="Review extraction">
@@ -291,7 +291,7 @@ public class TemplateGenerator {
             <bpmn:sequenceFlow id="F_Start" sourceRef="Start" targetRef="Task_Extract" />
             <bpmn:sequenceFlow id="F_ToGateway" sourceRef="Task_Extract" targetRef="Gw_Complete" />
             <bpmn:sequenceFlow id="F_Complete" name="yes" sourceRef="Gw_Complete" targetRef="End_Extracted">
-              <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=count(extractionMissingFields) = 0</bpmn:conditionExpression>
+              <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=count(extractionMissingFields) = 0 and count(extractionLowConfidenceFields) = 0</bpmn:conditionExpression>
             </bpmn:sequenceFlow>
             <bpmn:sequenceFlow id="F_Incomplete" name="no" sourceRef="Gw_Complete" targetRef="Task_Review" />
             <bpmn:sequenceFlow id="F_Failed" sourceRef="Boundary_Failed" targetRef="Task_Review" />

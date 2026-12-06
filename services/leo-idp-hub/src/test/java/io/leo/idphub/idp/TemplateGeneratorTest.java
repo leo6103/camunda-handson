@@ -39,14 +39,16 @@ class TemplateGeneratorTest {
     assertThat(t.path("version").asInt()).isEqualTo(3);
     assertThat(t.path("elementType").path("value").asText()).isEqualTo("bpmn:ServiceTask");
     Map<String, JsonNode> props = byBinding(t);
-    assertThat(props.get("zeebe:taskDefinition:type").path("value").asText()).isEqualTo(TemplateGenerator.CONNECTOR_TYPE);
-    assertThat(props.get("zeebe:input:ai.openAiEndpoint").path("value").asText()).isEqualTo("{{secrets.IDP_OPENAI_COMPATIBLE_ENDPOINT}}");
-    assertThat(props.get("zeebe:input:ai.openAiHeaders").path("value").asText()).isEqualTo("{{secrets.IDP_OPENAI_COMPATIBLE_HEADERS}}");
-    assertThat(props.get("zeebe:input:ai.type").path("value").asText()).isEqualTo("openAi");
-    assertThat(props.get("zeebe:input:extractor.type").path("value").asText()).isEqualTo("pdfBox");
-    assertThat(props.get("zeebe:input:input.converseData").path("value").asText()).isEqualTo("={\"modelId\": \"gpt-4.1\"}");
-    assertThat(props.get("zeebe:input:input.document").path("value").asText()).isEqualTo("=document");
-    assertThat(props.get("zeebe:taskHeader:resultExpression").path("value").asText()).startsWith("={").contains("extractionMissingFields");
+        assertThat(props.get("zeebe:taskDefinition:type").path("value").asText()).isEqualTo("leo:idp-extract:1");
+    assertThat(props.get("zeebe:input:endpoint").path("value").asText()).isEqualTo("{{secrets.IDP_OPENAI_COMPATIBLE_ENDPOINT}}");
+    assertThat(props.get("zeebe:input:headers").path("value").asText()).isEqualTo("{{secrets.IDP_OPENAI_COMPATIBLE_HEADERS}}");
+    assertThat(props.get("zeebe:input:extractor").path("value").asText()).isEqualTo("pdfBox");
+    assertThat(props.get("zeebe:input:model").path("value").asText()).isEqualTo("gpt-4.1");
+    assertThat(props.get("zeebe:input:document").path("value").asText()).isEqualTo("=document");
+    assertThat(props.get("zeebe:input:fields").path("value").asText()).startsWith("=[{\"name\":\"invoiceNumber\",\"type\":\"STRING\"");
+    assertThat(props.get("zeebe:taskHeader:leoConfidenceThreshold").path("value").asText()).isEqualTo("0.9");
+    assertThat(props.get("zeebe:taskHeader:resultExpression").path("value").asText()).startsWith("={")
+        .contains("extractionMissingFields", "extractionLowConfidenceFields", "d.confidence < 0.9");
     assertThat(props.get("zeebe:taskHeader:errorExpression").path("value").asText()).contains("EXTRACTION_FAILED");
     // every property is bound and every non-hidden one sits in a declared group
     for (JsonNode prop : t.path("properties")) {
@@ -67,7 +69,8 @@ class TemplateGeneratorTest {
     TemplateVersion tv = new TemplateVersion();
     tv.templateId = gen.templateId(p);
     tv.version = 2;
-    Document doc = parse(gen.starterProcessXml(tv, p, "invoice-intake", "Invoice intake & <review>"));
+    String xml = gen.starterProcessXml(tv, p, "invoice-intake", "Invoice intake & <review>");
+    Document doc = parse(xml);
     String Z = "http://camunda.org/schema/zeebe/1.0", B = "http://www.omg.org/spec/BPMN/20100524/MODEL";
     Element process = (Element) doc.getElementsByTagNameNS(B, "process").item(0);
     assertThat(process.getAttribute("id")).isEqualTo("invoice-intake");
@@ -85,10 +88,16 @@ class TemplateGeneratorTest {
 
     // the BPMN carries exactly what the template would set (XML escaping round-trips)
     Map<String, JsonNode> props = byBinding(json.readTree(gen.elementTemplate(p, 2)));
-    assertThat(inputs.get("input.taxonomyItems")).isEqualTo(props.get("zeebe:input:input.taxonomyItems").path("value").asText());
+    assertThat(inputs.get("fields")).isEqualTo(props.get("zeebe:input:fields").path("value").asText());
+    assertThat(inputs.get("model")).isEqualTo("gpt-4.1");
+    assertThat(headers.get("leoConfidenceThreshold")).isEqualTo("0.9");
     assertThat(headers.get("resultExpression")).isEqualTo(props.get("zeebe:taskHeader:resultExpression").path("value").asText());
     assertThat(headers.get("errorExpression")).isEqualTo(props.get("zeebe:taskHeader:errorExpression").path("value").asText());
-    assertThat(inputs).containsEntry("ai.openAiHeaders", TemplateGenerator.SECRET_HEADERS).containsEntry("input.document", "=document");
+    assertThat(inputs).containsEntry("headers", TemplateGenerator.SECRET_HEADERS).containsEntry("endpoint", TemplateGenerator.SECRET_ENDPOINT)
+        .containsEntry("document", "=document");
+    assertThat(doc.getElementsByTagNameNS(B, "serviceTask").item(0).getAttributes().getNamedItem("zeebe:modelerTemplate")).isNotNull();
+    assertThat(task.getElementsByTagNameNS(Z, "taskDefinition").item(0).getAttributes().getNamedItem("type").getNodeValue()).isEqualTo("leo:idp-extract:1");
+    assertThat(xml).contains("count(extractionLowConfidenceFields) = 0");
   }
 
   @Test
@@ -116,13 +125,15 @@ class TemplateGeneratorTest {
     // later edits to the live project must not change what the version deploys
     live.fields.get(0).prompt = "changed after publishing";
     live.fields.remove(3);
+    live.confidenceThreshold = 0.5;
 
     Project snap = svc.projectAsPublished(tv);
     assertThat(snap.fields).extracting(f -> f.name).containsExactly("invoiceNumber", "totalAmount", "invoiceDate", "vatIncluded");
     assertThat(snap.fields).extracting(f -> f.type).containsExactly(FieldType.STRING, FieldType.NUMBER, FieldType.DATE, FieldType.BOOLEAN);
     assertThat(snap.fields).extracting(f -> f.required).containsExactly(true, true, false, false);
     assertThat(snap.fields.get(0).prompt).isEqualTo("The invoiceNumber of the invoice.");
-    assertThat(gen.resultExpression(snap.fields)).isEqualTo(gen.resultExpression(Fixtures.invoiceProject().fields));
+    assertThat(snap.confidenceThreshold).isEqualTo(0.9);
+    assertThat(gen.resultExpression(snap.fields, snap.confidenceThreshold)).isEqualTo(gen.resultExpression(Fixtures.invoiceProject().fields, 0.9));
   }
 
   @Test

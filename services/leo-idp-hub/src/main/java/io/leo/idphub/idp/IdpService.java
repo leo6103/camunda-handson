@@ -58,7 +58,7 @@ public class IdpService {
 
   public record FieldInput(String name, FieldType type, String prompt, boolean required) {}
 
-  public record ProjectInput(String name, String description, String extractorType, String modelId) {}
+  public record ProjectInput(String name, String description, String extractorType, String modelId, Double confidenceThreshold) {}
 
   public List<Project> listProjects() {
     return projects.findAllByOrderByUpdatedAtDesc();
@@ -92,6 +92,10 @@ public class IdpService {
     p.description = in.description();
     if (in.extractorType() != null) p.extractorType = in.extractorType();
     if (in.modelId() != null) p.modelId = in.modelId();
+    if (in.confidenceThreshold() != null) {
+      if (in.confidenceThreshold() <= 0 || in.confidenceThreshold() > 1) throw bad("confidence threshold must be in (0, 1]");
+      p.confidenceThreshold = in.confidenceThreshold();
+    }
   }
 
   @Transactional
@@ -210,11 +214,11 @@ public class IdpService {
       JsonNode ref = camunda.uploadDocument(d.content, d.fileName, d.contentType);
       Map<String, Object> vars = new LinkedHashMap<>();
       vars.put("document", ref);
-      vars.put("taxonomyItems", json.readTree(generator.taxonomyJson(p.fields)));
+      vars.put("fields", json.readTree(generator.fieldsJson(p.fields)));
       vars.put("modelId", p.modelId);
       vars.put("extractorType", p.extractorType);
       JsonNode res = camunda.createInstance(TemplateGenerator.TEST_PROCESS_ID, vars, true,
-          List.of("extractedFields", "extractionMetadata", "extractionError"));
+          List.of("extractedFields", "fieldDetails", "extractionMetadata", "extractionError"));
       run.processInstanceKey = res.path("processInstanceKey").asText(null);
       JsonNode v = res.path("variables");
       if (v.hasNonNull("extractionError") || !v.hasNonNull("extractedFields")) {
@@ -227,7 +231,9 @@ public class IdpService {
         ObjectNode out = json.createObjectNode();
         out.set("data", json.valueToTree(n.data()));
         out.set("missingRequired", json.valueToTree(n.missingRequired()));
+        out.set("lowConfidence", json.valueToTree(ResultNormalizer.lowConfidence(p.fields, n.data(), v.get("fieldDetails"), p.confidenceThreshold)));
         run.normalizedJson = out.toString();
+        if (v.hasNonNull("fieldDetails")) run.detailsJson = v.get("fieldDetails").toString();
         JsonNode meta = v.path("extractionMetadata");
         if (meta.has("tokenUsage")) run.totalTokens = meta.get("tokenUsage").asInt();
       }
@@ -311,6 +317,8 @@ public class IdpService {
   @Transactional
   public ProcessDeployment createProcess(UUID templateVersionId, String processId, String processName, String user) {
     TemplateVersion tv = version(templateVersionId);
+    if (!tv.templateJson.contains(TemplateGenerator.CONNECTOR_TYPE))
+      throw bad("version " + tv.version + " was published for the previous connector (io.camunda:idp-unstructured...): publish a new version to build a process from it");
     if (processId == null || !processId.matches("[A-Za-z_][A-Za-z0-9_.-]{0,100}")) throw bad("process id must be a valid BPMN id");
     Project snapshot = projectAsPublished(tv);
     String xml = generator.starterProcessXml(tv, snapshot, processId, processName == null || processName.isBlank() ? processId : processName);
@@ -329,7 +337,7 @@ public class IdpService {
     return deployments.save(pd);
   }
 
-  /** Rebuilds the project's fields/model from the published template, so later edits don't leak in. */
+  /** Rebuilds the project's fields, model, engine and threshold from the published template, so later edits don't leak in. */
   Project projectAsPublished(TemplateVersion tv) {
     Project live = project(tv.projectId);
     Project p = new Project();
@@ -338,33 +346,20 @@ public class IdpService {
     p.modelId = tv.modelId;
     p.extractorType = tv.extractorType;
     try {
-      JsonNode t = json.readTree(tv.templateJson);
-      String taxonomy = null, result = null;
-      for (JsonNode prop : t.path("properties")) {
+      for (JsonNode prop : json.readTree(tv.templateJson).path("properties")) {
         String name = prop.path("binding").path("name").asText(prop.path("binding").path("key").asText());
-        if (name.equals("input.taxonomyItems")) taxonomy = prop.path("value").asText();
-        if (name.equals("resultExpression")) result = prop.path("value").asText();
-      }
-      Map<String, Field> byName = new LinkedHashMap<>();
-      for (JsonNode item : json.readTree(taxonomy.substring(1))) {
-        Field f = new Field();
-        f.name = item.path("name").asText();
-        f.prompt = item.path("prompt").asText();
-        f.type = FieldType.STRING;
-        for (FieldType type : FieldType.values())
-          if (!type.promptHint.isEmpty() && f.prompt.endsWith(type.promptHint)) {
-            f.type = type;
-            f.prompt = f.prompt.substring(0, f.prompt.length() - type.promptHint.length());
+        if (name.equals("fields")) {
+          for (JsonNode item : json.readTree(prop.path("value").asText().substring(1))) {
+            Field f = new Field();
+            f.name = item.path("name").asText();
+            f.type = FieldType.valueOf(item.path("type").asText("STRING"));
+            f.prompt = item.path("prompt").asText();
+            f.required = item.path("required").asBoolean();
+            p.fields.add(f);
           }
-        byName.put(f.name, f);
+        }
+        if (name.equals("leoConfidenceThreshold")) p.confidenceThreshold = Double.parseDouble(prop.path("value").asText());
       }
-      // required fields are listed in the result expression's missing-fields loop
-      String req = result.substring(result.indexOf("for n in [") + 10, result.indexOf("] return"));
-      for (String n : req.split(",")) {
-        String name = n.strip().replace("\"", "");
-        if (byName.containsKey(name)) byName.get(name).required = true;
-      }
-      p.fields.addAll(byName.values());
       return p;
     } catch (Exception e) {
       throw new IllegalStateException("cannot read template version " + tv.id, e);

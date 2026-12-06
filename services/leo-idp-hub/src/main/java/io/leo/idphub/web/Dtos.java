@@ -18,9 +18,9 @@ public final class Dtos {
   }
 
   public record ProjectDto(UUID id, String name, String description, String extractorType, String modelId,
-      String createdBy, Instant createdAt, Instant updatedAt, List<FieldDto> fields) {
+      double confidenceThreshold, String createdBy, Instant createdAt, Instant updatedAt, List<FieldDto> fields) {
     static ProjectDto of(Project p) {
-      return new ProjectDto(p.id, p.name, p.description, p.extractorType, p.modelId, p.createdBy, p.createdAt, p.updatedAt,
+      return new ProjectDto(p.id, p.name, p.description, p.extractorType, p.modelId, p.confidenceThreshold, p.createdBy, p.createdAt, p.updatedAt,
           p.fields.stream().map(FieldDto::of).toList());
     }
   }
@@ -29,7 +29,7 @@ public final class Dtos {
       Instant uploadedAt, Map<String, Object> expected) {}
 
   public record RunDto(UUID id, UUID documentId, String modelId, String extractorType, String status, JsonNode raw,
-      JsonNode normalized, String error, Integer totalTokens, Long latencyMs, String processInstanceKey,
+      JsonNode normalized, JsonNode details, String error, Integer totalTokens, Long latencyMs, String processInstanceKey,
       String operateUrl, String startedBy, Instant startedAt) {}
 
   public record VersionDto(UUID id, int version, String templateId, String modelId, String extractorType,

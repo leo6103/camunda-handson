@@ -51,6 +51,7 @@ export default function ProjectPage() {
             <Tag type="blue">unstructured extraction</Tag>
             <Tag type="cool-gray">{project.modelId}</Tag>
             <Tag type="teal">{ENGINE_LABEL[project.extractorType]}</Tag>
+            <Tag type="magenta">review below {Math.round(project.confidenceThreshold * 100)}%</Tag>
             <Tag type="purple">{project.fields.length} fields</Tag>
             <Tag type="green">{documents.filter((d) => d.expected).length} test cases</Tag>
           </div>
@@ -123,7 +124,7 @@ function Documents({ project, documents, reload }) {
 function Settings({ project, setProject }) {
   const { me, notify } = useApp();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ name: project.name, description: project.description ?? '', modelId: project.modelId, extractorType: project.extractorType });
+  const [form, setForm] = useState({ name: project.name, description: project.description ?? '', modelId: project.modelId, extractorType: project.extractorType, confidenceThreshold: project.confidenceThreshold });
   const save = async () => {
     try { setProject(await api.put(`/projects/${project.id}`, form)); notify('success', 'Settings saved'); }
     catch (e) { notify('error', 'Cannot save', e.message); }
@@ -143,6 +144,9 @@ function Settings({ project, setProject }) {
         helperText="Provider: OpenAI-compatible (cluster connector secrets IDP_OPENAI_COMPATIBLE_*). The hub stores no API key.">
         {(me?.extractors ?? []).map((x) => <SelectItem key={x} value={x} text={ENGINE_LABEL[x] ?? x} />)}
       </Select>
+      <TextInput id="s-threshold" labelText="Review threshold" type="number" min="0.05" max="1" step="0.05"
+        value={form.confidenceThreshold} onChange={(e) => setForm({ ...form, confidenceThreshold: Number(e.target.value) })}
+        helperText="A value the model was less sure of than this (lowest token probability inside the value) goes to a person in processes built from the template. 1 = review everything." />
       <div className="lh-actions">
         <Button onClick={save}>Save settings</Button>
         <Button kind="danger--tertiary" renderIcon={TrashCan} onClick={remove}>Delete project</Button>

@@ -1,0 +1,22 @@
+spring.application.name: leo-idp-connector
+camunda:
+  client:
+    mode: self-managed
+    rest-address: ${CAMUNDA_REST_ADDRESS:http://orchestration:8080}
+    grpc-address: ${CAMUNDA_GRPC_ADDRESS:http://orchestration:26500}
+    auth:
+      method: oidc
+      issuer-url: ${KEYCLOAK_ISSUER_URL:http://keycloak:18080/auth/realms/camunda-platform}
+      client-id: ${CONNECTOR_CLIENT_ID:leo-idp-connector}
+      client-secret: ${CONNECTOR_CLIENT_SECRET:}
+      credentialsCachePath: /tmp/leo-idp-connector-auth
+      audience: orchestration-api
+  connector:
+    secretprovider:
+      environment:
+        # same convention as the platform's connectors: {{secrets.NAME}} = env CONNECTORS_SECRET_NAME,
+        # so the OpenAI key configured for Hub's IDP is reused as is.
+        prefix: "CONNECTORS_SECRET_"
+management:
+  endpoints.web.exposure.include: health
+  endpoint.health.probes.enabled: true

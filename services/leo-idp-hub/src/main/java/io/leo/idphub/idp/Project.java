@@ -15,6 +15,7 @@ public class Project {
   public String description;
   @Column(name = "extractor_type") public String extractorType = "pdfBox";
   @Column(name = "model_id") public String modelId = "gpt-4.1";
+  @Column(name = "confidence_threshold") public double confidenceThreshold = 0.9;
   @Column(name = "created_by") public String createdBy;
   @Column(name = "created_at") public Instant createdAt = Instant.now();
   @Column(name = "updated_at") public Instant updatedAt = Instant.now();

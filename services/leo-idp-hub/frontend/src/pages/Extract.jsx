@@ -10,6 +10,23 @@ import { useApp } from '../App.jsx';
 export const TYPES = ['STRING', 'NUMBER', 'DATE', 'BOOLEAN'];
 const show = (v) => (v === null || v === undefined ? '' : String(v));
 
+/** What the connector says about one value: where it is, the quote, whether the quote is real, how sure the model was. */
+function Evidence({ detail, low, threshold }) {
+  if (!detail || detail.value === null || detail.value === undefined) return null;
+  const pct = detail.confidence == null ? null : Math.round(detail.confidence * 1000) / 10;
+  return (
+    <div className="lh-evidence">
+      {pct !== null && <Tag size="sm" type={detail.confidence < threshold ? 'red' : 'green'}>{pct}% sure</Tag>}
+      {detail.page && <Tag size="sm" type="cool-gray">page {detail.page}</Tag>}
+      {detail.grounded === true && <Tag size="sm" type="green">quote found</Tag>}
+      {detail.grounded === false && <Tag size="sm" type="red">quote not in document</Tag>}
+      {detail.grounded === null && detail.quote && <Tag size="sm" type="gray">quote not checkable</Tag>}
+      {low && <Tag size="sm" type="magenta">needs review</Tag>}
+      {detail.quote && <blockquote className="lh-quote">{detail.quote}</blockquote>}
+    </div>
+  );
+}
+
 export default function Extract({ project, setProject, documents, reload }) {
   const { notify } = useApp();
   const [fields, setFields] = useState(project.fields);
@@ -91,6 +108,10 @@ export default function Extract({ project, setProject, documents, reload }) {
                       value={show(expected[f.name])} onChange={(e) => setExpected({ ...expected, [f.name]: e.target.value })} />
                   </div>
                 )}
+                {run && (
+                  <Evidence detail={run.details?.[f.name]} low={(run.normalized?.lowConfidence ?? []).includes(f.name)}
+                    threshold={project.confidenceThreshold} />
+                )}
               </div>
             ))}
           </Stack>
@@ -110,6 +131,10 @@ export default function Extract({ project, setProject, documents, reload }) {
               <Button kind="secondary" renderIcon={Save} disabled={!run || run.status !== 'COMPLETED'} onClick={saveTestCase}>Save as test case</Button>
             </div>
             {busy && <InlineLoading description={`Running ${project.modelId} through the cluster's IDP connector...`} />}
+            {run && run.status === 'COMPLETED' && (run.normalized?.lowConfidence ?? []).length > 0 && (
+              <InlineNotification kind="warning" lowContrast hideCloseButton title="A person should check"
+                subtitle={`${run.normalized.lowConfidence.join(', ')}: below ${Math.round(project.confidenceThreshold * 100)}% sure or the quote is not in the document. A process built from this template sends it to "Review extraction".`} />
+            )}
             {run && run.status === 'COMPLETED' && (
               <>
                 <InlineNotification kind="success" lowContrast hideCloseButton title="Extracted"

@@ -78,6 +78,18 @@ class ApiIntegrationTest {
   }
 
   @Test
+  void theReviewThresholdIsValidatedAndStored() throws Exception {
+    String id = body(mvc.perform(post("/api/projects").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"name\":\"T\"}"))).path("id").asText();
+    mvc.perform(get("/api/projects/" + id).with(demo)).andExpect(jsonPath("$.confidenceThreshold").value(0.9));
+    for (String bad : new String[] {"0", "1.5", "-0.1"})
+      mvc.perform(put("/api/projects/" + id).with(demo).contentType(MediaType.APPLICATION_JSON)
+          .content("{\"name\":\"T\",\"confidenceThreshold\":" + bad + "}")).andExpect(status().isBadRequest());
+    mvc.perform(put("/api/projects/" + id).with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"name\":\"T\",\"confidenceThreshold\":0.75}")).andExpect(jsonPath("$.confidenceThreshold").value(0.75));
+  }
+
+  @Test
   @SuppressWarnings("unchecked")
   void designTestPublishAndUseInANewProcess() throws Exception {
     // 1. project + typed fields
@@ -108,6 +120,10 @@ class ApiIntegrationTest {
     when(camunda.createInstance(eq(TemplateGenerator.TEST_PROCESS_ID), anyMap(), eq(true), anyList())).thenReturn(json.readTree("""
         {"processInstanceKey":"2251799813000001","variables":{
           "extractedFields":{"invoiceNumber":" INV-2026-0412 ","totalAmount":"12,480.00 USD","dueDate":"next month"},
+          "fieldDetails":{
+            "invoiceNumber":{"value":" INV-2026-0412 ","page":1,"quote":"Invoice No.: INV-2026-0412","grounded":true,"confidence":0.99},
+            "totalAmount":{"value":"12,480.00 USD","page":2,"quote":"TOTAL 12,480.00","grounded":true,"confidence":0.62},
+            "dueDate":{"value":"next month","page":1,"quote":"payable next month","grounded":false,"confidence":0.97}},
           "extractionMetadata":{"tokenUsage":512}}}"""));
     JsonNode run = body(mvc.perform(post("/api/projects/" + pid + "/documents/" + did + "/extract").with(demo)).andExpect(status().isOk()));
     assertThat(run.path("status").asText()).isEqualTo("COMPLETED");
@@ -115,12 +131,16 @@ class ApiIntegrationTest {
     assertThat(run.path("normalized").path("data").path("totalAmount").decimalValue()).isEqualByComparingTo("12480");
     assertThat(run.path("normalized").path("data").path("dueDate").isNull()).isTrue();
     assertThat(run.path("totalTokens").asInt()).isEqualTo(512);
+    // evidence and the review rule: unsure total (0.62 < 0.9), ungrounded date; the invoice number is fine
+    assertThat(run.path("details").path("invoiceNumber").path("quote").asText()).isEqualTo("Invoice No.: INV-2026-0412");
+    assertThat(run.path("normalized").path("lowConfidence")).extracting(JsonNode::asText).containsExactly("totalAmount");
+    assertThat(run.path("normalized").path("data").path("dueDate").isNull()).as("a value that does not type is null, so it needs no review").isTrue();
     assertThat(run.path("operateUrl").asText()).endsWith("2251799813000001");
 
     ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
     verify(camunda).createInstance(eq(TemplateGenerator.TEST_PROCESS_ID), vars.capture(), eq(true), anyList());
     assertThat(vars.getValue()).containsEntry("modelId", "gpt-4.1-mini").containsEntry("extractorType", "pdfBox").containsKey("document");
-    assertThat(vars.getValue().get("taxonomyItems").toString()).contains("Grand total").contains(TemplateFeelHint.NUMBER);
+    assertThat(vars.getValue().get("fields").toString()).contains("Grand total").contains("\"type\":\"NUMBER\"").contains("\"required\":true");
     verify(camunda).deploy(argThat(m -> m.containsKey(TemplateGenerator.TEST_PROCESS_ID + ".bpmn")));
 
     // 4. test case + validate: two of three fields match
@@ -174,8 +194,4 @@ class ApiIntegrationTest {
     mvc.perform(get("/api/projects/" + pid).with(demo)).andExpect(status().isNotFound());
   }
 
-  /** Keeps the assertion readable: the NUMBER hint is appended to prompts sent to the model. */
-  static final class TemplateFeelHint {
-    static final String NUMBER = "Answer with a number only";
-  }
 }

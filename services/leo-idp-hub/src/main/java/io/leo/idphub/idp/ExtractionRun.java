@@ -15,6 +15,8 @@ public class ExtractionRun {
   public String status; // COMPLETED | FAILED
   @Column(name = "raw_json") public String rawJson;
   @Column(name = "normalized_json") public String normalizedJson;
+  /** fieldDetails of the connector: page, quote, grounded, confidence per field. */
+  @Column(name = "details_json") public String detailsJson;
   public String error;
   @Column(name = "total_tokens") public Integer totalTokens;
   @Column(name = "latency_ms") public Long latencyMs;
