@@ -12,6 +12,7 @@ Hub), login through the same Keycloak realm as Hub/Operate.
 | Upload documents | PDF / images, stored in the hub's Postgres |
 | Extract data | fields = name + **type** (string, number, date, boolean) + prompt + required; *Extract document* runs the cluster's IDP connector; expected values; *Save as test case* |
 | Validate extraction | re-runs all test cases, per-field pass/fail and accuracy |
+| *(not in Hub)* Evidence and review | every value shows its page, the quote and whether the quote is really in the document, plus how sure the model was; below the project's **review threshold** (default 90%) or with an invented quote, the value is flagged and processes built from the template route it to "Review extraction" |
 | Versions / Publish | versioned element template (JSON), download for Desktop Modeler / Camunda Hub |
 | *(not in Hub)* Create process | generates a BPMN from a published version, deploys it, starts it with a document, follows the instance |
 | *(not in Hub)* Runs | every extraction with tokens and latency |
@@ -27,9 +28,13 @@ Spring Boot API (resource server, validates iss + azp)  --JPA--> leo-idp-hub-db 
    v
 Camunda REST v2: POST /documents, /deployments, /process-instances (awaitCompletion), searches
    v
-Zeebe -> job io.camunda:idp-unstructured-connector-template:1 -> connectors runtime -> OpenAI
+Zeebe -> job leo:idp-extract:1 -> leo-idp-connector (services/leo-idp-connector) -> OpenAI
         (secrets {{secrets.IDP_OPENAI_COMPATIBLE_*}}: the hub holds no LLM key)
 ```
+
+Since version 0.2 templates target **our own connector** (`leo:idp-extract:1`, see `services/leo-idp-connector`), not
+Camunda's. Versions published before that (job type `io.camunda:idp-unstructured-connector-template:1`) still download
+as templates but cannot build a process: publish a new version.
 
 Design choices that differ from Camunda Hub:
 - **No job worker in the hub.** Test extraction starts an instance with `awaitCompletion` and reads the variables
@@ -52,9 +57,10 @@ Generated artifacts in [docs/leo-idp-hub/artifacts](../../docs/leo-idp-hub/artif
 
 | Level | What | Result |
 |---|---|---|
-| Unit | 13 FEEL cases (the generated result expression evaluated by the real FEEL engine vs the Java normaliser), template and BPMN structure, snapshot of a published version, value matching | pass |
-| Integration | whole design loop over HTTP with H2, JWT and a stubbed cluster | pass (21 tests, run in the Docker build) |
-| End to end | `e2e/e2e.mjs`: real Keycloak token, real cluster, real OpenAI, 28 checks | pass |
+| Unit | 20 FEEL cases (generated result expression, incl. the review rule, evaluated by the real FEEL engine vs the Java normaliser), template and BPMN structure, snapshot of a published version, value matching | pass |
+| Integration | whole design loop over HTTP with H2, JWT, a stubbed cluster, legacy-version rejection (30 tests with the above, run in the Docker build) | pass |
+| Connector | 26 tests with a fake OpenAI server (`services/leo-idp-connector`) | pass |
+| End to end | `e2e/e2e.mjs`: real Keycloak token, real cluster, our connector, real OpenAI, 35 checks incl. the review rule on Zeebe | pass |
 | Browser | login via Keycloak (PKCE), every screen, process run, template + BPMN uploaded to Camunda Hub | pass |
 
 What the tests caught (worth knowing):

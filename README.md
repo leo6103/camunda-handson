@@ -16,6 +16,7 @@ npm run dev:up                   # lightweight local cluster (no auth) at http:/
 | `patches/` | Our upstream commits as patch files (`scripts/export-patches.sh`); `fetch-upstream.sh` re-applies them |
 | `platform/` | Compose stack for the VPS, based on camunda-distributions 8.10 (see `platform/README.md`) |
 | `services/order-workers` | Our Node job workers (idempotency, backoff, metrics), for the order and invoice processes |
+| `services/leo-idp-connector` | Our own IDP connector `leo:idp-extract:1` (evidence, verified quotes, per-field confidence), standalone runtime |
 | `services/leo-idp-hub` | Self-built IDP hub (Spring Boot + React/Carbon, Keycloak login): design, test, publish templates and build processes with them. PoC, see its README |
 | `services/legacy-erp` | Fake 2003-era web ERP with no API, target of the RPA bot |
 | `services/rpa-worker` | Camunda RPA worker image + Chrome |

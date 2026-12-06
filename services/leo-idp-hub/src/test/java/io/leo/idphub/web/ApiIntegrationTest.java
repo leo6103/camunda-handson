@@ -11,7 +11,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.leo.idphub.camunda.CamundaClient;
+import io.leo.idphub.idp.Repositories;
 import io.leo.idphub.idp.TemplateGenerator;
+import io.leo.idphub.idp.TemplateVersion;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,6 +41,7 @@ class ApiIntegrationTest {
   @Autowired MockMvc mvc;
   @Autowired ObjectMapper json;
   @MockitoBean CamundaClient camunda;
+  @Autowired Repositories.Templates templates;
 
   final JwtRequestPostProcessor demo = jwt().jwt(j -> j.claim("preferred_username", "demo").claim("azp", "leo-idp-hub"));
 
@@ -75,6 +78,25 @@ class ApiIntegrationTest {
     mvc.perform(put("/api/projects/" + id + "/fields").with(demo).contentType(MediaType.APPLICATION_JSON)
         .content("{\"fields\":[{\"name\":\"a\",\"prompt\":\"p\"},{\"name\":\"a\",\"prompt\":\"q\"}]}"))
         .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message", containsString("duplicate")));
+  }
+
+  @Test
+  void aVersionPublishedForThePreviousConnectorCannotBuildAProcess() throws Exception {
+    String pid = body(mvc.perform(post("/api/projects").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"name\":\"Legacy\"}"))).path("id").asText();
+    TemplateVersion old = new TemplateVersion();
+    old.projectId = java.util.UUID.fromString(pid);
+    old.version = 1;
+    old.templateId = "leo-idp-legacy";
+    old.templateJson = "{\"properties\":[{\"value\":\"io.camunda:idp-unstructured-connector-template:1\"}]}";
+    old.modelId = "gpt-4.1";
+    old.extractorType = "pdfBox";
+    templates.save(old);
+    mvc.perform(post("/api/versions/" + old.id + "/processes").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"processId\":\"legacy-intake\"}")).andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.message", containsString("previous connector")));
+    mvc.perform(get("/api/versions/" + old.id + "/template").with(demo)).andExpect(status().isOk());
+    verify(camunda, never()).deploy(argThat(m -> m.containsKey("legacy-intake.bpmn")));
   }
 
   @Test

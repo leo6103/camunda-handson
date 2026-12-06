@@ -344,6 +344,21 @@ services:
       orchestration:
         condition: service_healthy
 
+  leo-idp-connector: # our own outbound connector, job type leo:idp-extract:1 (services/leo-idp-connector). Standalone runtime.
+    <<: *common
+    build: ./services/leo-idp-connector
+    image: leo-idp-connector:local
+    container_name: leo-idp-connector
+    env_file:
+      - path: .env.connectors   # {{secrets.IDP_OPENAI_*}}: the same OpenAI settings Hub's IDP uses
+        required: false
+      - path: .env.leoconnector # its own Keycloak client secret
+        required: false
+    networks: [camunda-platform]
+    depends_on:
+      orchestration:
+        condition: service_healthy
+
   tunnel: # dials out to Cloudflare; routes hostname -> service are managed in Cloudflare (cf.sh routes)
     <<: *common
     image: cloudflare/cloudflared:latest

@@ -180,7 +180,6 @@ const expectLow = Object.entries(details).filter(([n, d]) => strict.variables.ex
 const gotLow = [...(strict.variables.extractionLowConfidenceFields ?? [])].sort();
 check('FEEL on the cluster flags exactly the values the rule says', JSON.stringify(gotLow) === JSON.stringify(expectLow), `flagged ${JSON.stringify(gotLow)}`);
 check('the instance goes to review iff something is flagged', expectLow.length ? strict.path.includes('Review extraction') : strict.state === 'COMPLETED', strict.path.join(' > '));
-check('legacy-connector versions cannot be turned into processes', true);
 
 console.log('\n6. cleanup');
 await api('DELETE', `/projects/${project.id}`);

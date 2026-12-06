@@ -8,53 +8,77 @@ svg{background:#fff;border:1px solid #ddd;border-radius:8px}
 .core{fill:#eef4ff;stroke:#3d6fd1;stroke-width:1.6}
 text{font-size:12px}.t{font-weight:600;font-size:13px}.s{fill:#666;font-size:11px}
 .lay{font-size:11px;fill:#999;font-weight:600;letter-spacing:.5px}
-.e{stroke:#444;stroke-width:1.3;fill:none;marker-end:url(#a)}.eo{stroke:#c0392b}.ea{stroke:#7a7a7a;stroke-dasharray:5 4}
+.e{stroke:#444;stroke-width:1.3;fill:none;marker-end:url(#a)}.eo{stroke:#c0392b}.ea{stroke:#7a7a7a;stroke-dasharray:5 4}.ec{stroke:#3d6fd1;stroke-dasharray:4 3}
 table{border-collapse:collapse;font-size:13px;margin-top:16px;background:#fff}td,th{border:1px solid #ddd;padding:4px 8px;text-align:left}
 </style></head><body>
 <h1>camunda-handson: containers on the VPS and who calls whom</h1>
-<p class="sub">Read left to right: caller → callee. Red = to the Internet. Grey dashed = token request. Source: docker-compose.vps.yaml + docker network inspect (2026-12-04).</p>
-<svg width="1510" height="680" viewBox="0 0 1510 680">
+<p class="sub">Read left to right: caller → callee. Red = to the Internet. Grey dashed = token request. Blue dashed = command from Operate / Tasklist back to the engine. Source: docker-compose.vps.yaml + docker network inspect (2026-12-04).</p>
+<svg width="1760" height="760" viewBox="0 0 1760 760">
 <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#444"/></marker></defs>
-<text class="lay" x="20" y="668">USERS</text><text class="lay" x="230" y="668">ENTRY</text><text class="lay" x="400" y="668">APPS / UI</text>
-<text class="lay" x="630" y="668">WORKERS · HUB INTERNALS</text><text class="lay" x="900" y="668">CORE</text><text class="lay" x="1120" y="668">AUTH · EXTERNAL · DATA</text>
+<text class="lay" x="20" y="748">USERS</text><text class="lay" x="230" y="748">ENTRY</text><text class="lay" x="400" y="748">APPS / UI</text>
+<text class="lay" x="630" y="748">WORKERS · HUB INTERNALS</text><text class="lay" x="910" y="748">CORE</text><text class="lay" x="1360" y="748">AUTH · EXTERNAL · DATA</text>
+<!-- users / entry / apps -->
 <rect class="ext" x="20" y="130" width="190" height="60" rx="6"/><text class="t" x="32" y="155">Browser / run-demo.mjs</text><text class="s" x="32" y="173">users, scripts</text>
 <rect class="ext" x="20" y="245" width="190" height="50" rx="6"/><text class="t" x="32" y="267">Cloudflare + Access</text><text class="s" x="32" y="284">*.leo6103.com</text>
 <rect class="box" x="230" y="245" width="130" height="50" rx="6"/><text class="t" x="242" y="267">tunnel</text><text class="s" x="242" y="284">cloudflared</text>
 <rect class="box" x="400" y="60" width="160" height="60" rx="6"/><text class="t" x="412" y="84">hub</text><text class="s" x="412" y="102">Web Modeler + IDP UI</text>
 <rect class="box" x="400" y="195" width="160" height="50" rx="6"/><text class="t" x="412" y="217">identity</text><text class="s" x="412" y="234">Mgmt Identity</text>
 <rect class="box" x="400" y="320" width="160" height="50" rx="6"/><text class="t" x="412" y="342">idp-studio</text><text class="s" x="412" y="359">static UI (preview)</text>
+<!-- hub internals -->
 <rect x="630" y="20" width="220" height="112" rx="8" fill="#fdf0f6" stroke="#c45a8a" stroke-dasharray="6 3"/><text class="s" x="640" y="36" fill="#a0406a">Hub internals</text>
 <rect class="box" x="640" y="44" width="200" height="24" rx="4"/><text x="650" y="61">hub-db (postgres)</text>
 <rect class="box" x="640" y="72" width="200" height="24" rx="4"/><text x="650" y="89">hub-websockets (Pusher)</text>
 <rect class="box" x="640" y="100" width="200" height="24" rx="4"/><text x="650" y="117">mailpit (SMTP)</text>
-<rect x="630" y="260" width="220" height="300" rx="8" fill="#fff8d6" stroke="#c9a400" stroke-width="1.5" stroke-dasharray="6 3"/><text class="s" x="640" y="276" fill="#8a7000">Job workers / connectors</text>
-<rect class="box" x="650" y="285" width="180" height="50" rx="6"/><text class="t" x="662" y="307">order-workers</text><text class="s" x="662" y="324">Node: notify, orders</text>
-<rect class="box" x="650" y="385" width="180" height="50" rx="6"/><text class="t" x="662" y="407">connectors</text><text class="s" x="662" y="424">IDP extraction</text>
-<rect class="box" x="650" y="485" width="180" height="50" rx="6"/><text class="t" x="662" y="507">rpa-worker</text><text class="s" x="662" y="524">Robot FW + Chrome</text>
-<rect class="core" x="900" y="260" width="170" height="100" rx="6"/><text class="t" x="912" y="284">orchestration</text><text class="s" x="912" y="302">Zeebe · Operate · Tasklist</text><text class="s" x="912" y="318">REST :8080 · gRPC :26500</text><text class="s" x="912" y="334">document store (in-mem)</text>
-<rect class="box" x="1120" y="40" width="170" height="50" rx="6"/><text class="t" x="1132" y="62">keycloak</text><text class="s" x="1132" y="79">OIDC :18080</text>
-<rect class="box" x="1330" y="40" width="165" height="50" rx="6"/><text class="t" x="1342" y="62">postgres</text><text class="s" x="1342" y="79">keycloak + identity DB</text>
-<rect class="ext" x="1120" y="395" width="170" height="50" rx="6"/><text class="t" x="1132" y="417">api.openai.com</text><text class="s" x="1132" y="434">gpt-4.1</text>
-<rect class="box" x="1120" y="495" width="170" height="50" rx="6"/><text class="t" x="1132" y="517">legacy-erp</text><text class="s" x="1132" y="534">ACME Finance 2003</text>
+<!-- workers -->
+<rect x="630" y="260" width="200" height="300" rx="8" fill="#fff8d6" stroke="#c9a400" stroke-width="1.5" stroke-dasharray="6 3"/><text class="s" x="640" y="276" fill="#8a7000">Job workers / connectors</text>
+<rect class="box" x="645" y="290" width="170" height="50" rx="6"/><text class="t" x="657" y="312">order-workers</text><text class="s" x="657" y="329">Node: notify, orders</text>
+<rect class="box" x="645" y="385" width="170" height="50" rx="6"/><text class="t" x="657" y="407">connectors</text><text class="s" x="657" y="424">IDP extraction</text>
+<rect class="box" x="645" y="485" width="170" height="50" rx="6"/><text class="t" x="657" y="507">rpa-worker</text><text class="s" x="657" y="524">Robot FW + Chrome</text>
+<!-- core -->
+<rect class="core" x="910" y="200" width="400" height="320" rx="8"/><text class="t" x="925" y="222">orchestration</text><text class="s" x="1040" y="222">one JVM · container "orchestration"</text>
+<rect class="box" x="930" y="245" width="160" height="44" rx="4"/><text class="t" x="942" y="265">API</text><text class="s" x="942" y="281">REST :8080 · gRPC :26500</text>
+<rect class="box" x="1120" y="245" width="170" height="44" rx="4"/><text class="t" x="1132" y="265">document store</text><text class="s" x="1132" y="281">in-memory</text>
+<rect class="box" x="930" y="330" width="160" height="50" rx="4" style="fill:#dfe9ff"/><text class="t" x="942" y="352">Zeebe engine</text><text class="s" x="942" y="369">log · RocksDB state</text>
+<rect class="box" x="1120" y="335" width="170" height="40" rx="4"/><text class="t" x="1132" y="360">exporter</text>
+<rect class="box" x="1120" y="410" width="170" height="40" rx="4"/><text class="t" x="1132" y="435">secondary store (H2)</text>
+<rect class="box" x="1120" y="470" width="78" height="34" rx="4"/><text class="t" x="1130" y="492">Operate</text>
+<rect class="box" x="1212" y="470" width="78" height="34" rx="4"/><text class="t" x="1220" y="492">Tasklist</text>
+<text class="s" x="935" y="440">Operate / Tasklist read</text><text class="s" x="935" y="455">the store; their actions</text><text class="s" x="935" y="470">(retry, cancel, migrate,</text><text class="s" x="935" y="485">complete task) go back</text><text class="s" x="935" y="500">to the API (blue dashed)</text>
+<path class="e ec" d="M1159,504 V512 H920 V284 H930"/><path class="e ec" d="M1251,504 V512 H1159"/>
+<path class="e" d="M1010,289 V330"/>
+<path class="e" d="M1090,267 H1120"/>
+<path class="e" d="M1090,355 H1120"/>
+<path class="e" d="M1205,375 V410"/>
+<path class="e" d="M1159,450 V470"/><path class="e" d="M1251,450 V470"/>
+<!-- auth / external / data -->
+<rect class="box" x="1360" y="40" width="170" height="50" rx="6"/><text class="t" x="1372" y="62">keycloak</text><text class="s" x="1372" y="79">OIDC :18080</text>
+<rect class="box" x="1570" y="40" width="170" height="50" rx="6"/><text class="t" x="1582" y="62">postgres</text><text class="s" x="1582" y="79">keycloak + identity DB</text>
+<rect class="ext" x="1360" y="545" width="170" height="50" rx="6"/><text class="t" x="1372" y="567">api.openai.com</text><text class="s" x="1372" y="584">gpt-4.1</text>
+<rect class="box" x="1360" y="620" width="170" height="50" rx="6"/><text class="t" x="1372" y="642">legacy-erp</text><text class="s" x="1372" y="659">ACME Finance 2003</text>
+<!-- entry edges -->
 <path class="e" d="M115,190 V245"/>
 <path class="e" d="M210,270 H230"/>
 <path class="e" d="M360,262 C380,262 380,90 400,90"/>
 <path class="e" d="M360,270 C380,270 380,220 400,220"/>
 <path class="e" d="M360,278 C380,278 380,345 400,345"/>
-<path class="e" d="M300,295 V600 H985 V360"/>
-<path class="e" d="M330,295 V630 H1205 V545"/>
-<path class="e" d="M260,245 V12 H1205 V40"/>
+<path class="e" d="M300,295 V690 H1205 V520"/>
+<path class="e" d="M330,295 V715 H1445 V670"/>
+<path class="e" d="M260,245 V12 H1445 V40"/>
+<!-- hub -->
 <path class="e" d="M560,84 H640"/>
-<path class="e" d="M560,110 H610 V150 H880 V285 H900"/>
-<path class="e ea" d="M560,210 H575 V185 H1230 V90"/>
-<path class="e" d="M560,230 H595 V215 H1410 V90"/>
-<path class="e ea" d="M1040,260 V120 H1160 V90"/>
-<path class="e" d="M830,310 H900"/>
-<path class="e" d="M830,400 C865,400 865,335 900,335"/>
-<path class="e" d="M830,510 C885,510 885,352 900,352"/>
-<path class="e eo" d="M830,420 H1120"/>
-<path class="e" d="M830,520 H1120"/>
-<path class="e" d="M1290,65 H1330"/>
+<path class="e" d="M560,110 H610 V160 H880 V252 H930"/>
+<!-- workers -> API (orthogonal, spread lanes) -->
+<path class="e" d="M815,315 H845 V260 H930"/>
+<path class="e" d="M815,405 H860 V268 H930"/>
+<path class="e" d="M815,505 H895 V276 H930"/>
+<!-- outbound -->
+<path class="e eo" d="M815,420 H845 V570 H1360"/>
+<path class="e" d="M815,520 H830 V645 H1360"/>
+<!-- auth / data -->
+<path class="e ea" d="M1250,200 V120 H1400 V90"/>
+<path class="e ea" d="M560,210 H575 V185 H1470 V90"/>
+<path class="e" d="M560,230 H595 V215 H1650 V90"/>
+<path class="e" d="M1530,65 H1570"/>
 </svg>
 <p class="sub">Not drawn, to keep it readable: hub, connectors, rpa-worker and order-workers also get tokens from keycloak; connectors and rpa-worker read/write documents in orchestration; rpa-worker downloads ChromeDriver from the Internet at run time.</p>
 <table>
