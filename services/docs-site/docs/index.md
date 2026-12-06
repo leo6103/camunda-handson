@@ -132,38 +132,119 @@ Two things I found by tracing it:
 
 ## What I rebuilt
 
+### The model behind an IDP project
+
+Looking at how Hub stores an IDP project, the design comes down to three things: a project has **documents** and
+**fields**, and a **test case is a document × a field**, the value that field should have in that document.
+Validation runs every test case and records a result per document, field and model.
+
 ```mermaid
-flowchart LR
-  subgraph mine["Built in this project"]
-    hub[leo-idp-hub<br/>design, validate, publish]
-    conn[leo-idp-connector<br/>leo:idp-extract:1]
-    mon[Prometheus + Grafana]
-  end
-  chub[Camunda Hub]
-  core[Orchestration]
-  llm[(OpenAI)]
-  hub -- publish templates, API v2 --> chub
-  hub -- deploy, start, search --> core
-  core -- jobs --> conn --> llm
-  mon -. scrape .-> conn & hub
+erDiagram
+  PROJECT ||--o{ DOCUMENT : "sample documents"
+  PROJECT ||--o{ FIELD : "name + prompt"
+  DOCUMENT ||--o{ TEST_CASE : ""
+  FIELD ||--o{ TEST_CASE : ""
+  TEST_CASE {
+    string expected_value "document x field"
+  }
+  TEST_CASE ||--o{ RESULT : "per model"
+  PROJECT ||--o| TEMPLATE : "publish"
 ```
 
-- **leo-idp-connector**: same inputs and output as Camunda's IDP connector, plus for every value the page, the quote,
-  whether that quote really is in the document, and the model's certainty. Failures come with codes a process can
-  branch on.
-- **leo-idp-hub**: the IDP project screens laid out like Hub's (upload, extract, validate, publish), plus rules per
-  field, a verdict per value, a review queue, model comparison, and publishing straight into Camunda Hub so the
-  template shows up in *Choose element template*.
-- **Metrics per template**: failed runs, straight-through rate, tokens and cost, each checked against what the engine
-  recorded for the same instances.
+### The idea
 
-![Extract data](/img/extract.jpg)
+With an AI agent helping me explore the system, I found that the final element template does not have to come from
+Hub's own screens: any process can produce it, and Hub's public API accepts it and publishes it like its own. So the
+whole design-and-test experience can be built anew, next to Hub, with a new frontend and backend that keep this model
+and extend it:
 
-![Validate extraction](/img/validate.jpg)
+```mermaid
+erDiagram
+  PROJECT ||--o{ DOCUMENT : ""
+  PROJECT ||--o{ FIELD : "+ type, required, pattern, allowed values"
+  DOCUMENT ||--o{ TEST_CASE : ""
+  FIELD ||--o{ TEST_CASE : ""
+  DOCUMENT ||--o{ RUN : "every extraction"
+  RUN {
+    string verdict "per field: OK, empty, needs review + why"
+    string evidence "per field: page, quote, certainty"
+    string review "the values a person settled on"
+  }
+  PROJECT ||--o{ TEMPLATE_VERSION : "published into Hub"
+  TEMPLATE_VERSION ||--o{ PROCESS : "generated + deployed"
+```
 
-The demo is deliberately small: supplier invoices through a one-task process (extract, then *ready* or *needs a
-check*), and 14 test documents that each test one thing (VAT, two pages, a scan, a photo, a wrong currency, a
-delivery note…). An RPA step into a legacy ERP is ready to plug in after it.
+### The features I chose
+
+The basics (fields, prompts, extract, validate, publish) already work well in Hub, so I kept them as they are and
+picked what I missed when building a template:
+
+- **Rules per field**: type, required, a pattern, allowed values. Checked after extraction, in the hub and in the
+  process.
+- **Evidence for every value**: the page, the quote it was read from, whether that quote is really in the document,
+  and the model's certainty. Together they give a verdict per field: OK, empty, or *needs review* with the reason.
+- **A review queue**: flagged and failed extractions wait for a person, who corrects the values next to the document;
+  a correction can become the document's test case in one click.
+- **Compare models**: the same test cases run with two to four models side by side, accuracy per field, tokens and
+  time, to see what a cheaper model costs.
+- **Publish straight into Camunda Hub**, to the workspace or the whole organization, so the template shows up in
+  *Choose element template* without download or upload.
+- **A process from a template**: a minimal one (extract, then *ready* or *needs a check*) is generated and deployed,
+  ready for the next step.
+- **Runs and runtime metrics**: every run with its tokens, time and instance; per template, failed runs,
+  straight-through rate, tokens and cost on a dashboard.
+
+### Hub and Leo IDP Hub side by side
+
+The screens keep Hub's layout. What is new comes as tabs of their own (**Review**, **Runs**) or inside the existing
+ones (rules, evidence, model comparison), never as a different layout.
+
+<figure>
+
+![Camunda Hub's IDP project tabs](/img/tabs-hub.png)
+
+<figcaption>Camunda Hub: Upload documents, Extract data, Validate extraction.</figcaption>
+</figure>
+
+<figure>
+
+![Leo IDP Hub tabs](/img/tabs-leo.png)
+
+<figcaption>Leo IDP Hub: the same three, plus Review (with the number of documents waiting) and Runs.</figcaption>
+</figure>
+
+### How it plugs in
+
+The green blocks are the ones I built; the rest is Camunda.
+
+```mermaid
+flowchart LR
+  hub[leo-idp-hub<br/>design, validate, publish]
+  chub[Camunda Hub]
+  core[Orchestration<br/>engine, documents]
+  conn[leo-idp-connector<br/>leo:idp-extract:1]
+  llm[(OpenAI)]
+  mon[Prometheus + Grafana]
+  hub -- "publish templates<br/>Hub public API v2" --> chub
+  hub -- "deploy, start, search<br/>REST v2" --> core
+  core -- jobs --> conn
+  conn --> llm
+  mon -. scrape .-> hub
+  mon -. scrape .-> conn
+  classDef mine fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+  class hub,conn,mon mine
+```
+
+The extraction runs through my own connector (`leo:idp-extract:1`): the same inputs and output as Camunda's IDP
+connector, plus the evidence for every value and error codes a process can branch on.
+
+![Extract data in Leo IDP Hub](/img/extract.jpg)
+
+![Validate extraction in Leo IDP Hub](/img/validate.jpg)
+
+The demo is deliberately small: supplier invoices through a one-task process, and 14 test documents that each test
+one thing (VAT, two pages, a scan, a photo, a wrong currency, a delivery note…). An RPA step into a legacy ERP is
+ready to plug in after it.
 
 ## What I learned
 
