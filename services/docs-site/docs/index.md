@@ -66,6 +66,43 @@ Two things follow from it:
   with what contract: the input variables it fills, the headers it sets, and the output the process gets back. The
   engine never reads the template; it only runs the service task the template configured.
 
+## How I see Hub and its IDP project
+
+From the outside, Hub is mostly a management layer around a few core pieces: **who may do what** (access and
+identity), **element templates** and where they are shared, and the **Web Modeler** where processes are drawn and
+deployed.
+
+The IDP project follows the same idea. **What it produces is an element template**; publishing it is what makes the
+extraction usable in a process. The connector that does the actual work is already written and packaged. Its core
+logic is a call to an AI provider: an LLM for unstructured documents, or a document-AI service that returns every
+value with its bounding box on the page for structured forms.
+
+What the IDP project adds on top of producing a template is **the experience of building it**: add a field and its
+prompt, run it on a sample document, see the value next to the document, keep the right value as a test case, then
+validate every field against every test document at once. That design-and-test loop is the part I found most worth
+rebuilding.
+
+<figure>
+
+![Hub's IDP project: Upload documents](/img/hub-idp-upload.jpg)
+
+<figcaption>Hub's own IDP project, <i>Upload documents</i>: the sample documents to design and test with.</figcaption>
+</figure>
+
+<figure>
+
+![Hub's IDP project: Extract data](/img/hub-idp-extract.jpg)
+
+<figcaption><i>Extract data</i>: a field is a name and a prompt; the extracted value shows next to the expected one, with the document on the right.</figcaption>
+</figure>
+
+<figure>
+
+![Hub's IDP project: Validate extraction](/img/hub-idp-validate.jpg)
+
+<figcaption><i>Validate extraction</i>: every field over every test document, with the model and engine the published template will use.</figcaption>
+</figure>
+
 ## How IDP works
 
 An IDP project in Hub holds fields, prompts and sample documents. Publishing it creates an **element template**;
