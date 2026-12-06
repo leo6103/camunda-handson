@@ -20,7 +20,7 @@ WORKDIR /app
 COPY --from=build /app/target/leo-idp-hub-*.jar app.jar
 USER app
 ENV JAVA_TOOL_OPTIONS="-Xmx400m -XX:+ExitOnOutOfMemoryError"
-EXPOSE 8080
+EXPOSE 8080 8081
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-  CMD curl -fsS http://127.0.0.1:8080/actuator/health || exit 1
+  CMD curl -fsS http://127.0.0.1:8081/actuator/health || exit 1
 ENTRYPOINT ["java", "-jar", "app.jar"]

@@ -359,6 +359,50 @@ services:
       orchestration:
         condition: service_healthy
 
+  # Runtime IDP metrics (services/leo-idp-connector + leo-idp-hub): Prometheus scrapes inside Docker, Grafana shows
+  # the "Leo IDP runtime" dashboard at camunda-grafana.leo6103.com (Cloudflare Access in front). Config: .monitoring/.
+  # Not on *common: neither needs the platform's .env secrets.
+  prometheus:
+    image: prom/prometheus:v3.4.0
+    container_name: prometheus
+    restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
+    command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.path=/prometheus,
+              --storage.tsdb.retention.time=90d, --storage.tsdb.retention.size=2GB, --web.enable-lifecycle]
+    volumes:
+      - ./.monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./.monitoring/rules.yml:/etc/prometheus/rules.yml:ro
+      - prometheus:/prometheus
+    networks: [camunda-platform]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/-/ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  grafana:
+    image: grafana/grafana:12.0.0
+    container_name: grafana
+    restart: unless-stopped
+    env_file: [.env.grafana]  # GF_SECURITY_ADMIN_PASSWORD only (scripts/deploy.sh), so the platform .env stays untouched
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
+    environment:
+      GF_SERVER_ROOT_URL: https://camunda-grafana.leo6103.com
+      GF_SECURITY_ADMIN_USER: admin
+      # Cloudflare Access already decides who gets in: they see dashboards without a second login
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/leo-idp-runtime.json
+    volumes:
+      - ./.monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./.monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+    networks: [camunda-platform]
+    depends_on: [prometheus]
+
   tunnel: # dials out to Cloudflare; routes hostname -> service are managed in Cloudflare (cf.sh routes)
     <<: *common
     image: cloudflare/cloudflared:latest
@@ -374,6 +418,8 @@ volumes:
   camunda-data:
   postgres:
   postgres-hub:
+  prometheus:
+  grafana:
 
 networks:
   camunda-platform:

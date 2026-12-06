@@ -28,7 +28,7 @@ public class SecurityConfig {
     http.csrf(c -> c.disable())
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(a -> a
-            .requestMatchers("/api/public/**", "/actuator/health/**").permitAll()
+            .requestMatchers("/api/public/**", "/actuator/health/**", "/actuator/health", "/actuator/prometheus").permitAll()
             .requestMatchers("/api/**").authenticated()
             .anyRequest().permitAll())
         .oauth2ResourceServer(o -> o.jwt(j -> {}));

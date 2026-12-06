@@ -85,3 +85,31 @@ Hub's IDP projects work on this stack with provider **OpenAI compatible**:
   gives client `web-modeler` 1 h access tokens. If it still happens: cancel the stuck
   `unstructured_document_extraction_process` instance, reload Hub (accept "Navigate" in the leave dialog), retry after
   5 minutes. Root fix belongs in Hub (closed source).
+
+
+## Monitoring: runtime IDP metrics (Prometheus + Grafana)
+
+`prometheus` and `grafana` in `docker-compose.vps.yaml`, config in `.monitoring/` (all as code: scrape config, alert
+rules, datasource, dashboard). Grafana: https://camunda-grafana.leo6103.com (Cloudflare Access, then anonymous viewer;
+admin password `GRAFANA_ADMIN_PASSWORD` in `.creds/.env.platform`, shipped in its own `.env.grafana` so the platform
+`.env` does not change). Prometheus has no public route.
+
+| Metric | Source | Query |
+|---|---|---|
+| Failed runs | leo-idp-connector | `leo_idp_extractions_total{outcome="failed"}` by `error` |
+| STP | leo-idp-hub, from the engine's element statistics of each generated process | `leo_idp_process_documents{route="straight_through"}` / `{route=~"straight_through\|review"}` |
+| Tokens | leo-idp-connector | `leo_idp_tokens_total{kind}` |
+| Cost per template | leo-idp-connector | `leo_idp_cost_usd_total` by `template_id` |
+
+Dashboard "Leo IDP runtime": variables Template and Source (runtime by default, design = the hub's test runs).
+Stats and the per-template table are exact totals for the time range, `((m - m offset $__range) >= 0) or m` per series:
+plain `increase()` loses the first value of a series that starts inside the range (every new template) and
+extrapolates to fractions. The graphs use `increase()` per interval. STP is an engine total (all time).
+
+Alerts (`.monitoring/rules.yml`): failure rate > 20% in 15 min (at least 3 runs), STP < 50% (at least 5 documents),
+metrics not scraped for 2 min. Shown in the dashboard's "Firing alerts" table; no notifier yet (TODO).
+
+Verification: `services/leo-idp-hub/e2e/metrics-e2e.mjs` runs a known corpus (3 invoices, a delivery note twice, a corrupt
+PDF) through a process built from a new template and compares the engine's own record of those instances (route,
+`extractionError`, `extractionMetadata` tokens and cost) with the services' endpoints, with Prometheus and with the
+dashboard's expressions in Grafana.

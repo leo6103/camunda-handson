@@ -8,3 +8,7 @@ spring:
 leo:
   camunda:
     client-secret: test
+
+# the STP refresh calls the cluster: tests call it themselves
+leo.metrics.stp-initial-delay: PT1H
+management.server.port: -1

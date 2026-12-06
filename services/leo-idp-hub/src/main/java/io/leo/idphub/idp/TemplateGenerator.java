@@ -156,6 +156,9 @@ public class TemplateGenerator {
     hidden(props, SECRET_ENDPOINT, input("endpoint"));
     hidden(props, SECRET_HEADERS, input("headers"));
     hidden(props, java.math.BigDecimal.valueOf(threshold).toPlainString(), header("leoConfidenceThreshold"));
+    // which template and version the job runs, for the connector's metrics (failures, tokens, cost per template)
+    hidden(props, templateId(p), header("leoTemplateId"));
+    hidden(props, String.valueOf(version), header("leoTemplateVersion"));
 
     ObjectNode result = props.addObject();
     result.put("label", "Result expression").put("group", "output").put("type", "Text").put("feel", "required")
@@ -276,6 +279,8 @@ public class TemplateGenerator {
             </zeebe:ioMapping>
             <zeebe:taskHeaders>
               <zeebe:header key="leoConfidenceThreshold" value="%s" />
+              <zeebe:header key="leoTemplateId" value="%s" />
+              <zeebe:header key="leoTemplateVersion" value="%d" />
               <zeebe:header key="resultExpression" value="%s" />
               <zeebe:header key="errorExpression" value="%s" />
               <zeebe:header key="retryBackoff" value="PT5S" />
@@ -286,7 +291,7 @@ public class TemplateGenerator {
         </bpmn:serviceTask>""".formatted(
         xmlAttr("Extract: " + p.name), xmlAttr(tv.templateId), tv.version, CONNECTOR_TYPE,
         xmlAttr(fieldsFeel(p.fields)), xmlAttr(p.modelId), xmlAttr(p.extractorType), SECRET_ENDPOINT, SECRET_HEADERS,
-        java.math.BigDecimal.valueOf(p.confidenceThreshold).toPlainString(),
+        java.math.BigDecimal.valueOf(p.confidenceThreshold).toPlainString(), xmlAttr(tv.templateId), tv.version,
         xmlAttr(resultExpression(p.fields, p.confidenceThreshold)), xmlAttr(ERROR_EXPRESSION));
     return """
         <?xml version="1.0" encoding="UTF-8"?>

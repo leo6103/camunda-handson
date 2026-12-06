@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: leo-idp
+    folder: Leo IDP
+    type: file
+    allowUiUpdates: false
+    options: { path: /var/lib/grafana/dashboards }

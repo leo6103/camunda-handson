@@ -98,6 +98,12 @@ public class CamundaClient {
         .contentType(MediaType.APPLICATION_JSON).body(Map.of("variables", variables)).retrieve().toBodilessEntity();
   }
 
+  /** How many element instances of a process definition are active, completed, canceled or in incident, per element id. */
+  public JsonNode elementStatistics(String processDefinitionKey) {
+    return rest.post().uri("/process-definitions/{key}/statistics/element-instances", processDefinitionKey).headers(h -> h.setBearerAuth(token()))
+        .contentType(MediaType.APPLICATION_JSON).body(Map.of("filter", Map.of())).retrieve().body(JsonNode.class);
+  }
+
   public void cancelInstance(String key) {
     rest.post().uri("/process-instances/{key}/cancellation", key).headers(h -> h.setBearerAuth(token()))
         .contentType(MediaType.APPLICATION_JSON).body(Map.of()).retrieve().toBodilessEntity();

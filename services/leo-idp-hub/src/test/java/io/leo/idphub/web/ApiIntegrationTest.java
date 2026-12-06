@@ -521,4 +521,48 @@ class ApiIntegrationTest {
     verify(camunda).completeReviewTask(eq("2251799813555"), argThat(v -> v.containsKey("reviewedData")));
     mvc.perform(get("/api/projects/" + pid + "/review").with(demo)).andExpect(jsonPath("$", hasSize(0)));
   }
+
+  @Autowired io.leo.idphub.idp.StpMetrics stp;
+  @Autowired io.micrometer.core.instrument.MeterRegistry registry;
+
+  @Test
+  void templatesNameThemselvesToTheConnectorAndStpComesFromTheEngine() throws Exception {
+    String pid = project("Metrics");
+    mvc.perform(put("/api/projects/" + pid + "/fields").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"fields\":[{\"name\":\"fullName\",\"prompt\":\"p\",\"required\":true}]}")).andExpect(status().isOk());
+    JsonNode v = body(mvc.perform(post("/api/projects/" + pid + "/versions").with(demo)).andExpect(status().isCreated()));
+    String tpl = mvc.perform(get("/api/versions/" + v.path("id").asText() + "/template").with(demo)).andReturn().getResponse().getContentAsString();
+    JsonNode props = json.readTree(tpl).path("properties");
+    java.util.Map<String, String> headers = new java.util.HashMap<>();
+    for (JsonNode pr : props) if ("zeebe:taskHeader".equals(pr.path("binding").path("type").asText())) headers.put(pr.path("binding").path("key").asText(), pr.path("value").asText());
+    assertThat(headers).containsEntry("leoTemplateId", v.path("templateId").asText()).containsEntry("leoTemplateVersion", "1");
+
+    when(camunda.deploy(argThat(m -> m.containsKey("metrics-intake.bpmn")))).thenReturn(json.readTree(
+        "{\"deployments\":[{\"processDefinition\":{\"processDefinitionKey\":\"2251799813000888\",\"processDefinitionVersion\":1}}]}"));
+    String dep = body(mvc.perform(post("/api/versions/" + v.path("id").asText() + "/processes").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"processId\":\"metrics-intake\"}"))).path("id").asText();
+    String bpmn = mvc.perform(get("/api/processes/" + dep + "/bpmn").with(demo)).andReturn().getResponse().getContentAsString();
+    assertThat(bpmn).contains("key=\"leoTemplateId\" value=\"" + v.path("templateId").asText() + "\"").contains("key=\"leoTemplateVersion\" value=\"1\"");
+
+    // the hub's own test runs tell the connector which template they design (labelled source=design there)
+    clusterAnswers("{\"fullName\":\"Leo\"}", "{}");
+    String did = document(pid, "cv.pdf");
+    mvc.perform(post("/api/projects/" + pid + "/documents/" + did + "/extract").with(demo)).andExpect(status().isOk());
+    verify(camunda, atLeastOnce()).createInstance(eq(TemplateGenerator.TEST_PROCESS_ID),
+        argThat(m -> v.path("templateId").asText().equals(m.get("leoTemplateId"))), eq(true), anyList());
+
+    // 7 documents: 4 straight through, 3 to review (1 of them a failed extraction), 1 still extracting
+    when(camunda.elementStatistics(anyString())).thenReturn(json.readTree("""
+        {"items":[{"elementId":"Task_Extract","active":1,"completed":6,"canceled":0,"incidents":0},
+                  {"elementId":"End_Extracted","active":0,"completed":4,"canceled":0,"incidents":0},
+                  {"elementId":"Boundary_Failed","active":0,"completed":1,"canceled":0,"incidents":0},
+                  {"elementId":"Task_Review","active":2,"completed":1,"canceled":0,"incidents":0}]}"""));
+    stp.refresh();
+    java.util.function.Function<String, Double> g = route -> registry.get("leo.idp.process.documents")
+        .tags("template_id", v.path("templateId").asText(), "process_id", "metrics-intake", "route", route).gauge().value();
+    assertThat(g.apply("straight_through")).isEqualTo(4.0);
+    assertThat(g.apply("review")).isEqualTo(3.0);
+    assertThat(g.apply("extraction_failed")).isEqualTo(1.0);
+    assertThat(g.apply("in_flight")).isEqualTo(1.0);
+  }
 }

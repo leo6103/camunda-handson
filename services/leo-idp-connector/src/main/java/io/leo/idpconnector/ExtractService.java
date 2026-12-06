@@ -20,10 +20,16 @@ public class ExtractService {
 
   private final ObjectMapper json;
   private final OpenAiClient openai;
+  private final Pricing pricing;
 
   public ExtractService(ObjectMapper json, OpenAiClient openai) {
+    this(json, openai, Pricing.fromEnv());
+  }
+
+  public ExtractService(ObjectMapper json, OpenAiClient openai, Pricing pricing) {
     this.json = json;
     this.openai = openai;
+    this.pricing = pricing;
   }
 
   public ExtractResult extract(ExtractRequest req, byte[] bytes, String contentType, String fileName) {
@@ -61,7 +67,8 @@ public class ExtractService {
       details.put(f.name(), new FieldDetail(value, page, r.quote(), grounded, r.minProbability(), r.averageProbability()));
     }
     return new ExtractResult(values, details,
-        new Metadata(reply.totalTokens(), System.currentTimeMillis() - t0, req.model(), multimodal ? "multimodal" : "pdfBox", pages.size(), truncated));
+        new Metadata(reply.totalTokens(), reply.inputTokens(), reply.outputTokens(), pricing.cost(req.model(), reply.inputTokens(), reply.outputTokens()),
+            System.currentTimeMillis() - t0, req.model(), multimodal ? "multimodal" : "pdfBox", pages.size(), truncated));
   }
 
   private Map<String, String> headers(String headersJson) {

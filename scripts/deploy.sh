@@ -36,7 +36,7 @@ fi
 
 # Secrets added after the first run: append any that are missing.
 grep -q '^RPA_API_TOKEN=' "$CREDS" || echo "RPA_API_TOKEN=$(rnd 32)" >> "$CREDS"   # worker API token: >= 32 random bytes
-for k in ORDER_WORKERS_CLIENT_SECRET RPA_WORKER_CLIENT_SECRET LEGACY_ERP_PASSWORD LEO_IDP_HUB_CLIENT_SECRET LEO_IDP_HUB_DB_PASSWORD LEO_IDP_HUB_E2E_SECRET LEO_IDP_CONNECTOR_CLIENT_SECRET HUB_SYNC_CLIENT_SECRET; do grep -q "^$k=" "$CREDS" || echo "$k=$(rnd 16)" >> "$CREDS"; done
+for k in ORDER_WORKERS_CLIENT_SECRET RPA_WORKER_CLIENT_SECRET LEGACY_ERP_PASSWORD LEO_IDP_HUB_CLIENT_SECRET LEO_IDP_HUB_DB_PASSWORD LEO_IDP_HUB_E2E_SECRET LEO_IDP_CONNECTOR_CLIENT_SECRET HUB_SYNC_CLIENT_SECRET GRAFANA_ADMIN_PASSWORD; do grep -q "^$k=" "$CREDS" || echo "$k=$(rnd 16)" >> "$CREDS"; done
 
 ENV_TMP=$(mktemp); trap 'rm -f "$ENV_TMP"' EXIT
 {
@@ -45,13 +45,13 @@ ENV_TMP=$(mktemp); trap 'rm -f "$ENV_TMP"' EXIT
   echo "HOST=camunda.leo6103.com"
   echo "KEYCLOAK_HOST=keycloak"
   echo "HUB_MAIL_FROM_ADDRESS=noreply@leo6103.com"
-  grep -vE '^\s*(#|$)' "$CREDS" | grep -vE '^(IDP_|RPA_|LEGACY_ERP_|LEO_IDP_HUB_|LEO_IDP_CONNECTOR_)'
+  grep -vE '^\s*(#|$)' "$CREDS" | grep -vE '^(IDP_|RPA_|LEGACY_ERP_|LEO_IDP_HUB_|LEO_IDP_CONNECTOR_|GRAFANA_)'
   grep -E '^TUNNEL_TOKEN=' "$ROOT/.creds/.env.tunnel.camunda-hetzner"
 } > "$ENV_TMP"
 
 echo "==> syncing platform/ to $HOST:$REMOTE"
 ssh "$HOST" "mkdir -p $REMOTE"
-rsync -az --delete --exclude .env --exclude .env.connectors --exclude .env.rpa --exclude .env.leohub --exclude .env.leoconnector --exclude camunda-data/ "$ROOT/platform/" "$HOST:$REMOTE/"
+rsync -az --delete --exclude .env --exclude .env.connectors --exclude .env.rpa --exclude .env.leohub --exclude .env.leoconnector --exclude .env.grafana --exclude camunda-data/ "$ROOT/platform/" "$HOST:$REMOTE/"
 rsync -az --delete --exclude state/ --exclude node_modules/ --exclude dist/ --exclude target/ "$ROOT/services/" "$HOST:$REMOTE/services/"
 scp -q "$ENV_TMP" "$HOST:$REMOTE/.env"
 # Connector secrets: IDP_* in .creds/.env.platform -> CONNECTORS_SECRET_IDP_* (only the connectors container reads this file)
@@ -69,6 +69,9 @@ scp -q "$ENV_TMP" "$HOST:$REMOTE/.env"
 # leo-idp-connector: only its Keycloak client secret (the OpenAI secrets come from .env.connectors)
 { echo "CONNECTOR_CLIENT_SECRET=$(sed -n 's/^LEO_IDP_CONNECTOR_CLIENT_SECRET=//p' "$CREDS")"
 } | ssh "$HOST" "cat > $REMOTE/.env.leoconnector && chmod 600 $REMOTE/.env.leoconnector"
+# Grafana: its admin password only
+{ echo "GF_SECURITY_ADMIN_PASSWORD=$(sed -n 's/^GRAFANA_ADMIN_PASSWORD=//p' "$CREDS")"
+} | ssh "$HOST" "cat > $REMOTE/.env.grafana && chmod 600 $REMOTE/.env.grafana"
 ssh "$HOST" "chmod 600 $REMOTE/.env"
 
 C="cd $REMOTE && docker compose -f docker-compose.vps.yaml"

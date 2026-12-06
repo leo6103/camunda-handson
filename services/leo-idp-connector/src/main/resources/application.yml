@@ -18,5 +18,6 @@ camunda:
         # so the OpenAI key configured for Hub's IDP is reused as is.
         prefix: "CONNECTORS_SECRET_"
 management:
-  endpoints.web.exposure.include: health
+  endpoints.web.exposure.include: health,prometheus  # scraped by Prometheus inside the Docker network only (no route)
+  metrics.tags.application: leo-idp-connector
   endpoint.health.probes.enabled: true

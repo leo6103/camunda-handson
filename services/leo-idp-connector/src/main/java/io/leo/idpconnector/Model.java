@@ -58,7 +58,12 @@ public final class Model {
       /** Geometric mean token probability inside the value, 0..1. */
       Double averageProbability) {}
 
-  public record Metadata(int tokenUsage, long latencyMs, String model, String extractor, int pages, boolean textTruncated) {}
+  /**
+   * tokenUsage = input + output (kept for existing expressions); costUsd = tokens at the list price of the model
+   * (null when the model has no price configured, see Pricing).
+   */
+  public record Metadata(int tokenUsage, int inputTokens, int outputTokens, Double costUsd, long latencyMs, String model,
+      String extractor, int pages, boolean textTruncated) {}
 
   /** Output: extractedFields keeps the shape of Camunda's own IDP connector, so existing expressions keep working. */
   public record ExtractResult(Map<String, JsonNode> extractedFields, Map<String, FieldDetail> fieldDetails, Metadata metadata) {}

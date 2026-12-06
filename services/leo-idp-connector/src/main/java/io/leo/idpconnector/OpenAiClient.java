@@ -20,7 +20,8 @@ import java.util.Map;
  */
 public class OpenAiClient {
 
-  public record Reply(String content, JsonNode logprobs, int totalTokens) {}
+  /** Token counts as OpenAI bills them: input (prompt) and output (completion) have different prices. */
+  public record Reply(String content, JsonNode logprobs, int totalTokens, int inputTokens, int outputTokens) {}
 
   private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
   private final ObjectMapper json;
@@ -69,7 +70,9 @@ public class OpenAiClient {
       JsonNode choice = tree == null ? null : tree.path("choices").path(0);
       if (choice == null || choice.isMissingNode() || !choice.path("message").hasNonNull("content"))
         throw new ConnectorException("OPENAI_ERROR", "OpenAI answered without a message: " + truncate(res.body(), 300));
-      return new Reply(choice.path("message").path("content").asText(), choice.path("logprobs"), tree.path("usage").path("total_tokens").asInt());
+      JsonNode usage = tree.path("usage");
+      return new Reply(choice.path("message").path("content").asText(), choice.path("logprobs"), usage.path("total_tokens").asInt(),
+          usage.path("prompt_tokens").asInt(), usage.path("completion_tokens").asInt());
     } catch (IOException e) {
       throw new ConnectorException("OPENAI_UNREACHABLE", "Cannot call " + endpoint + ": " + e.getMessage(), e);
     } catch (InterruptedException e) {

@@ -86,6 +86,11 @@ class ExtractServiceTest {
     assertThat(po.value().isNull()).isTrue();
     assertThat(po.grounded()).isNull();
     assertThat(r.metadata().tokenUsage()).isEqualTo(321);
+    assertThat(r.metadata().inputTokens()).isEqualTo(300);
+    assertThat(r.metadata().outputTokens()).isEqualTo(21);
+    // 300 x $2/M + 21 x $8/M with the default gpt-4.1 price, if the test model is gpt-4.1; otherwise null
+    if (Pricing.parse(Pricing.DEFAULT).knows(r.metadata().model()))
+      assertThat(r.metadata().costUsd()).isEqualTo(Pricing.parse(Pricing.DEFAULT).cost(r.metadata().model(), 300, 21));
     assertThat(r.metadata().pages()).isEqualTo(2);
     assertThat(r.metadata().extractor()).isEqualTo("pdfBox");
   }

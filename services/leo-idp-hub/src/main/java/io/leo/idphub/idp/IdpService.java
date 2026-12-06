@@ -253,6 +253,7 @@ public class IdpService {
       vars.put("fields", json.readTree(generator.fieldsJson(p.fields)));
       vars.put("modelId", model);
       vars.put("extractorType", p.extractorType);
+      vars.put("leoTemplateId", generator.templateId(p)); // the connector labels its metrics with it (source=design)
       JsonNode res = camunda.createInstance(TemplateGenerator.TEST_PROCESS_ID, vars, true,
           List.of("extractedFields", "fieldDetails", "extractionMetadata", "extractionError"));
       run.processInstanceKey = res.path("processInstanceKey").asText(null);

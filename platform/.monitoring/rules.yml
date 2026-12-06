@@ -1,0 +1,28 @@
+# Alerts on the runtime IDP metrics. Shown in Grafana (panel "Alerts") and Prometheus /alerts; no notifier yet (TODO).
+groups:
+  - name: leo-idp
+    rules:
+      - alert: LeoIdpHighFailureRate
+        # more than 20% of the extractions of a template failed in 15 minutes, with at least 3 runs
+        expr: |
+          (sum by (template_id, source) (increase(leo_idp_extractions_total{outcome="failed"}[15m]))
+            / sum by (template_id, source) (increase(leo_idp_extractions_total[15m])) > 0.2)
+          and sum by (template_id, source) (increase(leo_idp_extractions_total[15m])) >= 3
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.template_id }} ({{ $labels.source }}): {{ $value | humanizePercentage }} of extractions failed in 15 min"
+      - alert: LeoIdpLowStraightThrough
+        # fewer than half of the documents of a template go through without a person, with at least 5 documents
+        expr: |
+          (sum by (template_id) (leo_idp_process_documents{route="straight_through"})
+            / sum by (template_id) (leo_idp_process_documents{route=~"straight_through|review"}) < 0.5)
+          and sum by (template_id) (leo_idp_process_documents{route=~"straight_through|review"}) >= 5
+        labels: { severity: info }
+        annotations:
+          summary: "{{ $labels.template_id }}: STP {{ $value | humanizePercentage }}"
+      - alert: LeoIdpMetricsDown
+        expr: up{job=~"leo-idp-connector|leo-idp-hub"} == 0
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.job }} metrics cannot be scraped"

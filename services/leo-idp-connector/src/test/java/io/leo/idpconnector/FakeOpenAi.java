@@ -59,7 +59,7 @@ final class FakeOpenAi implements AutoCloseable {
     ObjectNode choice = root.putArray("choices").addObject();
     choice.putObject("message").put("role", "assistant").put("content", content);
     choice.putObject("logprobs").set("content", tokens);
-    root.putObject("usage").put("total_tokens", 321);
+    root.putObject("usage").put("total_tokens", 321).put("prompt_tokens", 300).put("completion_tokens", 21);
     this.status = 200;
     this.body = JSON.writeValueAsString(root);
     return this;
