@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.leo.idphub.camunda.CamundaClient;
 import io.leo.idphub.config.LeoProperties;
 import io.leo.idphub.idp.ExtractionRun;
+import io.leo.idphub.hub.HubSyncService;
 import io.leo.idphub.idp.IdpService;
 import io.leo.idphub.idp.StoredDocument;
 import io.leo.idphub.idp.TemplateVersion;
@@ -31,8 +32,10 @@ public class ApiController {
   private final LeoProperties props;
   private final CamundaClient camunda;
   private final ObjectMapper json;
+  private final HubSyncService hubSync;
 
-  public ApiController(IdpService idp, LeoProperties props, CamundaClient camunda, ObjectMapper json) {
+  public ApiController(IdpService idp, LeoProperties props, CamundaClient camunda, ObjectMapper json, HubSyncService hubSync) {
+    this.hubSync = hubSync;
     this.idp = idp;
     this.props = props;
     this.camunda = camunda;
@@ -173,7 +176,21 @@ public class ApiController {
   @PostMapping("/projects/{id}/versions")
   @ResponseStatus(HttpStatus.CREATED)
   public VersionDto publish(@PathVariable UUID id, @RequestBody(required = false) PublishRequest req, @AuthenticationPrincipal Jwt jwt) {
-    return VersionDto.of(idp.publish(id, req == null ? null : req.accuracy(), user(jwt)));
+    TemplateVersion tv = idp.publish(id, req == null ? null : req.accuracy(), user(jwt));
+    // Straight into Camunda Hub when configured; a Hub outage never undoes the publish (the error is kept on the version).
+    return VersionDto.of(hubSync.autoSync() ? hubSync.autoSync(tv.id) : tv);
+  }
+
+  /** Where templates go in Camunda Hub, and whether the credentials work. */
+  @GetMapping("/hub")
+  public HubSyncService.Status hub() {
+    return hubSync.status();
+  }
+
+  /** (Re)publish one version into Camunda Hub. */
+  @PostMapping("/versions/{id}/hub")
+  public VersionDto syncToHub(@PathVariable UUID id) {
+    return VersionDto.of(hubSync.sync(id));
   }
 
   @GetMapping("/projects/{id}/versions")

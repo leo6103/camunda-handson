@@ -36,7 +36,7 @@ fi
 
 # Secrets added after the first run: append any that are missing.
 grep -q '^RPA_API_TOKEN=' "$CREDS" || echo "RPA_API_TOKEN=$(rnd 32)" >> "$CREDS"   # worker API token: >= 32 random bytes
-for k in ORDER_WORKERS_CLIENT_SECRET RPA_WORKER_CLIENT_SECRET LEGACY_ERP_PASSWORD LEO_IDP_HUB_CLIENT_SECRET LEO_IDP_HUB_DB_PASSWORD LEO_IDP_HUB_E2E_SECRET LEO_IDP_CONNECTOR_CLIENT_SECRET; do grep -q "^$k=" "$CREDS" || echo "$k=$(rnd 16)" >> "$CREDS"; done
+for k in ORDER_WORKERS_CLIENT_SECRET RPA_WORKER_CLIENT_SECRET LEGACY_ERP_PASSWORD LEO_IDP_HUB_CLIENT_SECRET LEO_IDP_HUB_DB_PASSWORD LEO_IDP_HUB_E2E_SECRET LEO_IDP_CONNECTOR_CLIENT_SECRET HUB_SYNC_CLIENT_SECRET; do grep -q "^$k=" "$CREDS" || echo "$k=$(rnd 16)" >> "$CREDS"; done
 
 ENV_TMP=$(mktemp); trap 'rm -f "$ENV_TMP"' EXIT
 {
@@ -64,6 +64,7 @@ scp -q "$ENV_TMP" "$HOST:$REMOTE/.env"
 { echo "POSTGRES_PASSWORD=$(sed -n 's/^LEO_IDP_HUB_DB_PASSWORD=//p' "$CREDS")"
   echo "DB_PASSWORD=$(sed -n 's/^LEO_IDP_HUB_DB_PASSWORD=//p' "$CREDS")"
   echo "CAMUNDA_CLIENT_SECRET=$(sed -n 's/^LEO_IDP_HUB_CLIENT_SECRET=//p' "$CREDS")"
+  echo "CAMUNDA_HUB_CLIENT_SECRET=$(sed -n 's/^HUB_SYNC_CLIENT_SECRET=//p' "$CREDS")"
 } | ssh "$HOST" "cat > $REMOTE/.env.leohub && chmod 600 $REMOTE/.env.leohub"
 # leo-idp-connector: only its Keycloak client secret (the OpenAI secrets come from .env.connectors)
 { echo "CONNECTOR_CLIENT_SECRET=$(sed -n 's/^LEO_IDP_CONNECTOR_CLIENT_SECRET=//p' "$CREDS")"

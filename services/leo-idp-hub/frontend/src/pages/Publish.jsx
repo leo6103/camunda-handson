@@ -3,13 +3,15 @@ import {
   Stack, Button, Tile, Tag, Modal, TextInput, Select, SelectItem, InlineLoading, Link, CodeSnippet,
   Table, TableHead, TableRow, TableHeader, TableBody, TableCell, TableContainer, TableToolbar, TableToolbarContent,
 } from '@carbon/react';
-import { Rocket, Download, FlowConnection, Upload, Launch } from '@carbon/icons-react';
+import { Rocket, Download, FlowConnection, Upload, Launch, Renew } from '@carbon/icons-react';
 import { api, download } from '../api.js';
 import { useApp } from '../App.jsx';
 
 export default function Publish({ project, validation }) {
   const { notify } = useApp();
   const [versions, setVersions] = useState([]);
+  const [hub, setHub] = useState(null);
+  const [syncing, setSyncing] = useState(null);
   const [processes, setProcesses] = useState([]);
   const [templateJson, setTemplateJson] = useState(null);
   const [modal, setModal] = useState(false);
@@ -21,6 +23,7 @@ export default function Publish({ project, validation }) {
       const [v, p] = await Promise.all([api.get(`/projects/${project.id}/versions`), api.get(`/projects/${project.id}/processes`)]);
       setVersions(v);
       setProcesses(p);
+      api.get('/hub').then(setHub).catch(() => setHub(null));
       if (v[0]) setTemplateJson(await (await api.blob(`/versions/${v[0].id}/template`)).text());
     } catch (e) { notify('error', 'Cannot load versions', e.message); }
   }, [project.id, notify]);
@@ -29,9 +32,20 @@ export default function Publish({ project, validation }) {
   const publish = async () => {
     try {
       const v = await api.post(`/projects/${project.id}/versions`, { accuracy: validation?.accuracy ?? null });
-      notify('success', `Published version ${v.version}`, v.templateId);
+      if (v.hubVersionKey) notify('success', `Published version ${v.version} to Camunda Hub`, `${v.templateId}: shown in "Choose element template"`);
+      else if (v.hubError) notify('warning', `Published version ${v.version}, but not to Camunda Hub`, v.hubError);
+      else notify('success', `Published version ${v.version}`, v.templateId);
       load();
     } catch (e) { notify('error', 'Cannot publish', e.message); }
+  };
+  const syncHub = async (v) => {
+    setSyncing(v.id);
+    try {
+      await api.post(`/versions/${v.id}/hub`, {});
+      notify('success', `v${v.version} is in Camunda Hub`, 'Open a process in Hub and choose the template.');
+    } catch (e) { notify('error', 'Cannot publish to Camunda Hub', e.message); }
+    setSyncing(null);
+    load();
   };
   const openCreate = () => {
     const slug = project.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
@@ -57,7 +71,12 @@ export default function Publish({ project, validation }) {
           <div>
             <h3 className="lh-h3">Publish a template version</h3>
             <p className="lh-muted">Freezes the fields, types, prompts, model and engine as an element template for the cluster's IDP connector
-              ({project.fields.length} fields, {project.modelId}). Use it in a process created here, download it for Desktop Modeler, or upload it to Camunda Hub.</p>
+              ({project.fields.length} fields, {project.modelId}). Use it in a process created here, download it for Desktop Modeler, or let it flow into Camunda Hub.</p>
+            {hub && (hub.enabled
+              ? <p className="lh-muted">Camunda Hub: {hub.error
+                ? <Tag type="red" size="sm">unreachable: {hub.error}</Tag>
+                : <>every version {hub.autoSync ? 'is published automatically' : 'can be published with its Hub button'} to the project <b>{hub.project}</b> and shows up in <i>Choose element template</i> for everyone in the organization.</>}</p>
+              : <p className="lh-muted">Camunda Hub sync is off (no <code>CAMUNDA_HUB_CLIENT_SECRET</code>): download the JSON and upload it in Hub.</p>)}
           </div>
           <Button renderIcon={Rocket} disabled={project.fields.length === 0} onClick={publish}>
             Publish version {(versions[0]?.version ?? 0) + 1}
@@ -69,10 +88,10 @@ export default function Publish({ project, validation }) {
         <Table size="md">
           <TableHead><TableRow>
             <TableHeader>Version</TableHeader><TableHeader>Template id</TableHeader><TableHeader>Model</TableHeader>
-            <TableHeader>Accuracy at publish</TableHeader><TableHeader>Published</TableHeader><TableHeader />
+            <TableHeader>Accuracy at publish</TableHeader><TableHeader>Published</TableHeader><TableHeader>Camunda Hub</TableHeader><TableHeader />
           </TableRow></TableHead>
           <TableBody>
-            {versions.length === 0 && <TableRow><TableCell colSpan={6}>Nothing published yet.</TableCell></TableRow>}
+            {versions.length === 0 && <TableRow><TableCell colSpan={7}>Nothing published yet.</TableCell></TableRow>}
             {versions.map((v) => (
               <TableRow key={v.id}>
                 <TableCell><Tag type="blue" size="sm">v{v.version}</Tag></TableCell>
@@ -80,6 +99,14 @@ export default function Publish({ project, validation }) {
                 <TableCell>{v.modelId} · {v.extractorType}</TableCell>
                 <TableCell>{v.accuracy == null ? '—' : `${Math.round(v.accuracy * 1000) / 10}%`}</TableCell>
                 <TableCell>{new Date(v.publishedAt).toLocaleString()} by {v.publishedBy}</TableCell>
+                <TableCell>
+                  {v.hubVersionKey && <Tag type="green" size="sm" title={`Hub version ${v.hubVersionKey}, ${v.hubSyncedAt}`}>in Hub</Tag>}
+                  {!v.hubVersionKey && v.hubError && <Tag type="red" size="sm" title={v.hubError}>failed</Tag>}
+                  {!v.hubVersionKey && !v.hubError && <Tag type="gray" size="sm">not in Hub</Tag>}
+                  {hub?.enabled && !v.hubVersionKey && (syncing === v.id
+                    ? <InlineLoading description="Publishing..." />
+                    : <Button kind="ghost" size="sm" renderIcon={Renew} onClick={() => syncHub(v)}>{v.hubError ? 'Retry' : 'Publish to Hub'}</Button>)}
+                </TableCell>
                 <TableCell><Button kind="ghost" size="sm" renderIcon={Download}
                   onClick={() => download(`/versions/${v.id}/template`, `${v.templateId}-v${v.version}.json`)}>Template JSON</Button></TableCell>
               </TableRow>

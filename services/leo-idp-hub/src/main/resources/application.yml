@@ -32,6 +32,16 @@ leo:
     audience: ${CAMUNDA_AUDIENCE:orchestration-api}
     operate-url: ${CAMUNDA_OPERATE_URL:https://camunda.leo6103.com/operate}
     extraction-timeout: ${EXTRACTION_TIMEOUT:PT2M}
+  hub:
+    # Camunda Hub public API v2. Needs an Identity application with create/read/update/delete:* on web-modeler-public-api.
+    api-url: ${CAMUNDA_HUB_API_URL:http://hub:8081/api/v2}
+    token-url: ${CAMUNDA_HUB_TOKEN_URL:http://keycloak:18080/auth/realms/camunda-platform/protocol/openid-connect/token}
+    client-id: ${CAMUNDA_HUB_CLIENT_ID:leo-idp-hub-sync}
+    client-secret: ${CAMUNDA_HUB_CLIENT_SECRET:}
+    workspace: ${CAMUNDA_HUB_WORKSPACE:}      # workspace key or name; empty = the first workspace
+    project: ${CAMUNDA_HUB_PROJECT:Leo IDP Hub}   # Hub project that holds the template files (created if missing)
+    web-url: ${CAMUNDA_HUB_WEB_URL:https://camunda-hub.leo6103.com}
+    auto-sync: ${CAMUNDA_HUB_AUTO_SYNC:true}      # publish to Hub as soon as a version is published here
   idp:
     # What the cluster's OpenAI-compatible secrets point at. Only OpenAI features are offered.
     models: ${IDP_MODELS:gpt-4.1,gpt-4.1-mini,gpt-4o,gpt-4o-mini}

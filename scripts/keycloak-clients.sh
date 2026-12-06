@@ -74,3 +74,12 @@ if [ -n "$HUB_UUID" ]; then
   kc GET "/clients/$HUB_UUID" | jq '.attributes["access.token.lifespan"]="3600"' | kc PUT "/clients/$HUB_UUID" -d @- >/dev/null \
     && echo "keycloak client web-modeler: access token lifespan 3600s"
 fi
+
+# leo-idp-hub-sync: created by Identity from platform/.identity/application.yaml (component-presets.webmodeler.applications),
+# which also grants it create/read/update/delete:* on Hub's public API. Identity does not always take the secret from the
+# preset (a missing env var leaves the literal "${...}"), so pin it here to the one leo-idp-hub is given.
+sync_uuid=$(kc GET "/clients?clientId=leo-idp-hub-sync" | jq -r '.[0].id // empty')
+if [ -n "$sync_uuid" ]; then
+  kc GET "/clients/$sync_uuid" | jq --arg s "${HUB_SYNC_CLIENT_SECRET:?HUB_SYNC_CLIENT_SECRET missing}" '.secret=$s' | kc PUT "/clients/$sync_uuid" -d @- >/dev/null \
+    && echo "keycloak client leo-idp-hub-sync: secret pinned"
+else echo "WARN: keycloak client leo-idp-hub-sync not found (restart identity so it creates it from the preset)"; fi

@@ -17,4 +17,7 @@ public class TemplateVersion {
   public Double accuracy;
   @Column(name = "published_by") public String publishedBy;
   @Column(name = "published_at") public Instant publishedAt = Instant.now();
+  @Column(name = "hub_version_key") public String hubVersionKey;
+  @Column(name = "hub_synced_at") public Instant hubSyncedAt;
+  @Column(name = "hub_error") public String hubError;
 }

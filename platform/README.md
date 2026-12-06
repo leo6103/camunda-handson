@@ -39,6 +39,7 @@ What the VPS file changes vs `docker-compose-full.yaml`:
 - No public ports; loopback only for debugging (`127.0.0.1:8080`, `:26500`, `:9600`). Everything public goes through the tunnel.
 - Keycloak: `KC_HOSTNAME=https://camunda-auth.leo6103.com/auth` + `KC_HOSTNAME_BACKCHANNEL_DYNAMIC=true`,
   so tokens carry the public issuer while containers call `http://keycloak:18080`.
+- `.identity/application.yaml` also declares the M2M application `leo-idp-hub-sync` (component preset `webmodeler`) with create/read/update/delete:* on Hub's public API (`web-modeler-public-api`); leo-idp-hub uses it to publish templates into Hub (see `services/leo-idp-hub/README.md`). Hub reads these permissions from Identity per token, so Keycloak alone is not enough.
 - Browser URLs in `.hub/`, `.identity/`, `.orchestration/` rewritten to the `camunda-*.leo6103.com` hostnames.
 - Identity does **not** mount the `identity-hub-config` from `docker-compose-hub.yaml`: it redefines the
   `orchestration` client as M2M and breaks the Operate/Tasklist browser login (`Standard flow is disabled`).

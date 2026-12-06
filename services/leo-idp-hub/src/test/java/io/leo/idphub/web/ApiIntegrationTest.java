@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.leo.idphub.camunda.CamundaClient;
+import io.leo.idphub.hub.HubClient;
 import io.leo.idphub.idp.Repositories;
 import io.leo.idphub.idp.TemplateGenerator;
 import io.leo.idphub.idp.TemplateVersion;
@@ -41,6 +42,7 @@ class ApiIntegrationTest {
   @Autowired MockMvc mvc;
   @Autowired ObjectMapper json;
   @MockitoBean CamundaClient camunda;
+  @MockitoBean HubClient hub;
   @Autowired Repositories.Templates templates;
 
   final JwtRequestPostProcessor demo = jwt().jwt(j -> j.claim("preferred_username", "demo").claim("azp", "leo-idp-hub"));
@@ -109,6 +111,60 @@ class ApiIntegrationTest {
           .content("{\"name\":\"T\",\"confidenceThreshold\":" + bad + "}")).andExpect(status().isBadRequest());
     mvc.perform(put("/api/projects/" + id).with(demo).contentType(MediaType.APPLICATION_JSON)
         .content("{\"name\":\"T\",\"confidenceThreshold\":0.75}")).andExpect(jsonPath("$.confidenceThreshold").value(0.75));
+  }
+
+  @Test
+  void publishingGoesStraightIntoCamundaHubAndAHubOutageNeverUndoesIt() throws Exception {
+    when(hub.enabled()).thenReturn(true);
+    when(hub.workspace(any())).thenReturn(json.readTree("{\"workspaceKey\":\"ws-1\",\"name\":\"Order Operations\"}"));
+    when(hub.ensureProject(eq("ws-1"), anyString())).thenReturn(json.readTree("{\"projectKey\":\"hp-1\"}"));
+    when(hub.createFile(eq("hp-1"), anyString(), anyString())).thenReturn(json.readTree("{\"fileKey\":\"hf-1\",\"revision\":1}"));
+    when(hub.file("hf-1")).thenReturn(json.readTree("{\"fileKey\":\"hf-1\",\"revision\":4}"));
+    when(hub.createVersion(eq("hf-1"), eq("v1"), anyString(), eq(true))).thenReturn(json.readTree("{\"versionKey\":\"hv-1\"}"));
+    when(hub.createVersion(eq("hf-1"), eq("v2"), anyString(), eq(true)))
+        .thenThrow(new IllegalStateException("hub is down")).thenReturn(json.readTree("{\"versionKey\":\"hv-2\"}"));
+
+    String pid = body(mvc.perform(post("/api/projects").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"name\":\"Debug\"}"))).path("id").asText();
+    mvc.perform(put("/api/projects/" + pid + "/fields").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"fields\":[{\"name\":\"total\",\"type\":\"NUMBER\",\"prompt\":\"Total\"}]}")).andExpect(status().isOk());
+
+    // v1: creates project + file in Hub, then a Hub version shared with the organization
+    JsonNode v1 = body(mvc.perform(post("/api/projects/" + pid + "/versions").with(demo)).andExpect(status().isCreated()));
+    assertThat(v1.path("hubVersionKey").asText()).isEqualTo("hv-1");
+    assertThat(v1.path("hubSyncedAt").isNull()).isFalse();
+    verify(hub).createFile(eq("hp-1"), eq("Debug.json"), contains("leo-idp-debug-"));
+
+    // v2: the file already exists (revision 4 is read first), content is updated, but Hub is down
+    JsonNode v2 = body(mvc.perform(post("/api/projects/" + pid + "/versions").with(demo)).andExpect(status().isCreated()));
+    verify(hub).updateFile(eq("hf-1"), anyString(), eq(4));
+    assertThat(v2.path("hubVersionKey").isNull()).isTrue();
+    assertThat(v2.path("hubError").asText()).contains("hub is down");
+    verify(hub, times(1)).createFile(anyString(), anyString(), anyString()); // still one file per project
+
+    // retry from the UI once Hub is back
+    mvc.perform(post("/api/versions/" + v2.path("id").asText() + "/hub").with(demo)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.hubVersionKey").value("hv-2")).andExpect(jsonPath("$.hubError").doesNotExist());
+
+    // Hub deleted the file meanwhile: it is created again
+    when(hub.file("hf-1")).thenReturn(null);
+    when(hub.createFile(eq("hp-1"), anyString(), anyString())).thenReturn(json.readTree("{\"fileKey\":\"hf-2\"}"));
+    when(hub.createVersion(eq("hf-2"), eq("v3"), anyString(), eq(true))).thenReturn(json.readTree("{\"versionKey\":\"hv-3\"}"));
+    mvc.perform(post("/api/projects/" + pid + "/versions").with(demo)).andExpect(jsonPath("$.hubVersionKey").value("hv-3"));
+  }
+
+  @Test
+  void withoutHubCredentialsPublishingStaysLocalAndSyncIsRefused() throws Exception {
+    when(hub.enabled()).thenReturn(false);
+    String pid = body(mvc.perform(post("/api/projects").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"name\":\"Local\"}"))).path("id").asText();
+    mvc.perform(put("/api/projects/" + pid + "/fields").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"fields\":[{\"name\":\"a\",\"prompt\":\"p\"}]}")).andExpect(status().isOk());
+    JsonNode v = body(mvc.perform(post("/api/projects/" + pid + "/versions").with(demo)).andExpect(status().isCreated()));
+    assertThat(v.path("hubVersionKey").isNull()).isTrue();
+    verify(hub, never()).createVersion(any(), any(), any(), anyBoolean());
+    mvc.perform(post("/api/versions/" + v.path("id").asText() + "/hub").with(demo)).andExpect(status().isConflict());
+    mvc.perform(get("/api/hub").with(demo)).andExpect(jsonPath("$.enabled").value(false));
   }
 
   @Test

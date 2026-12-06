@@ -33,9 +33,10 @@ public final class Dtos {
       String operateUrl, String startedBy, Instant startedAt) {}
 
   public record VersionDto(UUID id, int version, String templateId, String modelId, String extractorType,
-      Double accuracy, String publishedBy, Instant publishedAt) {
+      Double accuracy, String publishedBy, Instant publishedAt, String hubVersionKey, Instant hubSyncedAt, String hubError) {
     static VersionDto of(TemplateVersion t) {
-      return new VersionDto(t.id, t.version, t.templateId, t.modelId, t.extractorType, t.accuracy, t.publishedBy, t.publishedAt);
+      return new VersionDto(t.id, t.version, t.templateId, t.modelId, t.extractorType, t.accuracy, t.publishedBy, t.publishedAt,
+          t.hubVersionKey, t.hubSyncedAt, t.hubError);
     }
   }
 

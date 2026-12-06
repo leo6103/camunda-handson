@@ -13,7 +13,7 @@ Hub), login through the same Keycloak realm as Hub/Operate.
 | Extract data | fields = name + **type** (string, number, date, boolean) + prompt + required; *Extract document* runs the cluster's IDP connector; expected values; *Save as test case* |
 | Validate extraction | re-runs all test cases, per-field pass/fail and accuracy |
 | *(not in Hub)* Evidence and review | every value shows its page, the quote and whether the quote is really in the document, plus how sure the model was; below the project's **review threshold** (default 90%) or with an invented quote, the value is flagged and processes built from the template route it to "Review extraction" |
-| Versions / Publish | versioned element template (JSON), download for Desktop Modeler / Camunda Hub |
+| Versions / Publish | versioned element template (JSON); each version is **published into Camunda Hub automatically** (see below), or download it for Desktop Modeler |
 | *(not in Hub)* Create process | generates a BPMN from a published version, deploys it, starts it with a document, follows the instance |
 | *(not in Hub)* Runs | every extraction with tokens and latency |
 
@@ -44,6 +44,24 @@ Design choices that differ from Camunda Hub:
   Java for design-time results; `TemplateFeelTest` runs the real FEEL engine on both.
 - **Templates in the hub's own DB**, versioned; the process generator rebuilds the field list from the published
   template, so later edits to the project never change a deployed process.
+
+## Publishing into Camunda Hub (automatic)
+Publishing a version here also creates/updates the element-template file `<project>.json` in the Hub project **Leo IDP Hub**
+(created on first use, in the first workspace) and creates a Hub *version* shared organization-wide, which is what lists
+a template in Hub's "Choose element template". Nobody downloads, uploads or clicks Publish in Hub. If Hub is down the
+local publish still succeeds; the version shows a red **failed** tag and a Retry button (`POST /api/versions/{id}/hub`).
+
+How it is wired (Hub 8.10 public API v2, `/api/v2/{workspaces,projects,files,versions}`):
+- Hub's API accepts a token only if its audience is `web-modeler-public-api` **and** Identity grants the caller
+  `create/read/update/delete:*` on that API (Hub asks Identity for these per token; a Keycloak audience mapper alone gives
+  200 on `/info` with every permission `false`, and 403 on the v2 API).
+- So `platform/.identity/application.yaml` declares an M2M application `leo-idp-hub-sync` with those permissions
+  (component preset `webmodeler`, same mechanism as Connectors). Identity creates the Keycloak client at startup but
+  may ignore the preset's secret, so `scripts/keycloak-clients.sh` pins it to `HUB_SYNC_CLIENT_SECRET`.
+- The hub backend gets that secret as `CAMUNDA_HUB_CLIENT_SECRET` (`.env.leohub`, written by `scripts/deploy.sh`);
+  without it the sync is off and everything else works as before. Other settings: `CAMUNDA_HUB_API_URL`
+  (default `http://hub:8081/api/v2`), `CAMUNDA_HUB_WORKSPACE` (key or name), `CAMUNDA_HUB_PROJECT`, `CAMUNDA_HUB_AUTO_SYNC`.
+- Our project <-> Hub file mapping lives in `idp_project.hub_file_key`; if the file is deleted in Hub it is created again.
 
 ## Proof that it works
 
@@ -89,6 +107,6 @@ Runs in about 330 MB (JVM capped at 400 MB) plus 60 MB for its Postgres.
 - Backend client has the admin role on the cluster (TODO: least privilege).
 - Documents live in Postgres; the cluster's document store is in-memory, so each extraction re-uploads.
 - No per-user ownership: every logged-in user sees every project.
-- Pushing a template into Camunda Hub is manual (download JSON, upload, publish; works, see the screenshot above).
+- Hub sync is one-way and append-only: deleting a project here leaves its template in Hub; editing the file in Hub is overwritten by the next publish.
 - Only PDFs were exercised end to end (images are accepted and sent to the same connector, not tested).
 - No audit trail of who changed fields, no approval step before publishing, no per-field confidence (the LLM extraction does not return one).

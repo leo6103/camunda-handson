@@ -181,6 +181,29 @@ const gotLow = [...(strict.variables.extractionLowConfidenceFields ?? [])].sort(
 check('FEEL on the cluster flags exactly the values the rule says', JSON.stringify(gotLow) === JSON.stringify(expectLow), `flagged ${JSON.stringify(gotLow)}`);
 check('the instance goes to review iff something is flagged', expectLow.length ? strict.path.includes('Review extraction') : strict.state === 'COMPLETED', strict.path.join(' > '));
 
+console.log('\n5b. the templates arrived in Camunda Hub by themselves (no download/upload/publish)');
+const HUB = process.env.HUB_URL ?? 'https://camunda-hub.leo6103.com';
+const kcToken = process.env.HUB_SYNC_CLIENT_SECRET && await fetch(KC, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', ...cf },
+  body: new URLSearchParams({ grant_type: 'client_credentials', client_id: 'leo-idp-hub-sync', client_secret: process.env.HUB_SYNC_CLIENT_SECRET }) }).then((r) => r.json());
+const hubStatus = await api('GET', '/hub');
+check('hub sync is configured and Hub answers', hubStatus.enabled && !hubStatus.error, hubStatus.error ?? `-> project "${hubStatus.project}"`);
+check('both versions got a Hub version key on publish', !!v1.hubVersionKey && !!v2.hubVersionKey && v1.hubVersionKey !== v2.hubVersionKey);
+if (!kcToken) console.log('  skip  direct Hub checks (set HUB_SYNC_CLIENT_SECRET to read Hub back)');
+else {
+  const hub = async (path, init = {}) => {
+    const r = await fetch(`${HUB}/api/v2${path}`, { ...init, headers: { authorization: `Bearer ${kcToken.access_token}`, 'content-type': 'application/json', ...cf } });
+    return { status: r.status, body: r.status === 204 ? null : await r.json().catch(() => null) };
+  };
+  const hv1 = (await hub(`/versions/${v1.hubVersionKey}`)).body, hv2 = (await hub(`/versions/${v2.hubVersionKey}`)).body;
+  check('Hub versions are shared organization-wide (that is what lists them in "Choose element template")', hv1?.organizationPublic === true && hv2?.organizationPublic === true);
+  check('one Hub file per project: v1 and v2 are versions of the same file', hv1.fileKey === hv2.fileKey);
+  const file = (await hub(`/files/${hv2.fileKey}`)).body;
+  const inHub = JSON.parse(file.content);
+  check('the Hub file is an element template with our id and the newest version', file.type === 'element-template' && inHub.id === tpl2.id && inHub.version === tpl2.version, `(${file.name}, template v${inHub.version})`);
+  const del = await hub(`/files/${hv2.fileKey}`, { method: 'DELETE' });
+  check('cleanup: test template removed from Hub', [200, 204].includes(del.status), `(HTTP ${del.status})`);
+}
+
 console.log('\n6. cleanup');
 await api('DELETE', `/projects/${project.id}`);
 await api('GET', `/projects/${project.id}`, undefined, { expect: [404] });

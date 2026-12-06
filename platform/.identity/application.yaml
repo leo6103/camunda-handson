@@ -101,6 +101,20 @@ identity:
           root-url: "https://camunda-hub.leo6103.com"
           redirect-uris:
             - "/login-callback"
+        # leo-idp-hub publishes its element templates to Hub through Hub's public API (/api/v2).
+        - name: "Leo IDP Hub sync"
+          id: leo-idp-hub-sync
+          type: m2m
+          secret: "${HUB_SYNC_CLIENT_SECRET}"
+          permissions:
+            - audience: "web-modeler-public-api"
+              definition: create:*
+            - audience: "web-modeler-public-api"
+              definition: read:*
+            - audience: "web-modeler-public-api"
+              definition: update:*
+            - audience: "web-modeler-public-api"
+              definition: delete:*
       apis:
         - name: Hub Internal API
           audience: "web-modeler-api"
