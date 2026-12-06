@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  Grid, Column, Tile, Stack, Button, TextInput, Select, SelectItem, Tag, InlineNotification,
+  Grid, Column, Stack, Button, TextInput, Select, SelectItem, Tag, InlineNotification,
 } from '@carbon/react';
 import { Checkmark, Save } from '@carbon/icons-react';
 import { api } from '../api.js';
@@ -51,7 +51,7 @@ export default function Review({ project, documents, reload, reviewQueue, reload
 
   if (!run) {
     return (
-      <Tile className="lh-tile">
+      <section className="lh-card">
         <Stack gap={3}>
           <h3 className="lh-h3">Nothing to review</h3>
           <p className="lh-muted">
@@ -60,14 +60,14 @@ export default function Review({ project, documents, reload, reviewQueue, reload
             "Extract data" to fill the queue.
           </p>
         </Stack>
-      </Tile>
+      </section>
     );
   }
 
   return (
     <Grid condensed className="lh-grid">
       <Column lg={8} md={8} sm={4}>
-        <Tile className="lh-tile">
+        <section className="lh-card">
           <Stack gap={5}>
             <div className="lh-row">
               <div>
@@ -111,14 +111,14 @@ export default function Review({ project, documents, reload, reviewQueue, reload
               {doc?.expected && <Tag size="sm" type="cool-gray">this document already has a test case</Tag>}
             </div>
           </Stack>
-        </Tile>
+        </section>
       </Column>
       <Column lg={8} md={8} sm={4}>
-        <Tile className="lh-tile">
+        <section className="lh-card">
           {preview && doc && (doc.contentType.startsWith('image/')
             ? <img className="lh-preview" src={preview} alt={doc.fileName} />
             : <iframe className="lh-preview" src={preview} title={doc.fileName} />)}
-        </Tile>
+        </section>
       </Column>
     </Grid>
   );

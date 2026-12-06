@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Stack, Button, Tile, Tag, InlineLoading, Table, TableHead, TableRow, TableHeader, TableBody, TableCell,
+  Stack, Button, Tag, InlineLoading, Table, TableHead, TableRow, TableHeader, TableBody, TableCell,
   TableContainer, TableExpandHeader, TableExpandRow, TableExpandedRow, Search, Checkbox, Link,
 } from '@carbon/react';
 import { CheckmarkFilled, ErrorFilled, HelpFilled, Compare as CompareIcon } from '@carbon/icons-react';
@@ -133,15 +133,15 @@ function Compare({ project, cases, comparison, setComparison }) {
   const best = comparison ? Math.max(...comparison.map((c) => c.accuracy)) : 0;
   const fieldRow = (name, c) => c.fields.find((f) => f.field === name);
   return (
-    <Tile className="lh-tile">
+    <section className="lh-card">
       <Stack gap={4}>
         <div className="lh-row">
           <div>
-            <h3 className="lh-h3">Compare models <Tag size="sm" type="purple">not in Hub</Tag></h3>
+            <h3 className="lh-h3">Compare models</h3>
             <p className="lh-muted">Runs the same {cases} test case{cases === 1 ? '' : 's'} with each model you tick (two to four) and puts the results side by side, so you can see what a cheaper model costs in accuracy.</p>
           </div>
           <Button kind="secondary" renderIcon={CompareIcon} disabled={busy || picked.length < 2 || picked.length > 4 || cases === 0} onClick={run}>
-            Compare {picked.length} models
+            Compare {picked.length} model{picked.length === 1 ? '' : 's'}
           </Button>
         </div>
         <div className="lh-models">
@@ -180,6 +180,6 @@ function Compare({ project, cases, comparison, setComparison }) {
           </TableContainer>
         )}
       </Stack>
-    </Tile>
+    </section>
   );
 }

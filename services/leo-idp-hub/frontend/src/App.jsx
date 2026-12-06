@@ -1,10 +1,7 @@
 import { Component, createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { Routes, Route, useNavigate } from 'react-router-dom';
-import {
-  Header, HeaderName, HeaderGlobalBar, HeaderGlobalAction, SkipToContent, Content, Tag,
-  ToastNotification, HeaderPanel, Switcher, SwitcherItem, SwitcherDivider,
-} from '@carbon/react';
-import { Logout, Switcher as SwitcherIcon } from '@carbon/icons-react';
+import { Routes, Route, Link as RouterLink } from 'react-router-dom';
+import { ToastNotification, OverflowMenu, OverflowMenuItem } from '@carbon/react';
+import { Switcher as SwitcherIcon, DocumentView } from '@carbon/icons-react';
 import { api } from './api.js';
 import { logout } from './auth.js';
 import Projects from './pages/Projects.jsx';
@@ -29,11 +26,40 @@ class Boundary extends Component {
   }
 }
 
+/**
+ * Top bar in Camunda Hub's shape: logo, breadcrumb (the open project is added by its page), a chip where Hub shows
+ * its licence, the Camunda apps and the user menu.
+ */
+function TopBar({ keycloak, crumb }) {
+  const user = keycloak.tokenParsed?.preferred_username ?? '';
+  const initials = user.split(/[^A-Za-z0-9]+/).filter(Boolean).map((x) => x[0]).join('').slice(0, 2).toUpperCase() || 'U';
+  const Avatar = () => <span className="lh-avatar">{initials}</span>;
+  return (
+    <header className="lh-top">
+      <RouterLink to="/" className="lh-logo" aria-label="Leo IDP Hub">L</RouterLink>
+      <nav className="lh-crumbs" aria-label="Breadcrumb">
+        <RouterLink to="/">Leo IDP Hub</RouterLink>
+        {crumb && <><span className="lh-sep">/</span><span><DocumentView size={16} /> {crumb}</span></>}
+      </nav>
+      <span className="lh-spacer" />
+      <span className="lh-chip">PoC on Camunda 8.10</span>
+      <OverflowMenu renderIcon={SwitcherIcon} aria-label="Camunda apps" iconDescription="Camunda apps" flipped size="md">
+        <OverflowMenuItem itemText="Camunda Hub" href="https://camunda-hub.leo6103.com" target="_blank" />
+        <OverflowMenuItem itemText="Operate" href="https://camunda.leo6103.com/operate" target="_blank" />
+        <OverflowMenuItem itemText="Tasklist" href="https://camunda.leo6103.com/tasklist" target="_blank" />
+      </OverflowMenu>
+      <OverflowMenu renderIcon={Avatar} aria-label={`Signed in as ${user}`} iconDescription={user} flipped size="md">
+        <OverflowMenuItem itemText={`Signed in as ${user}`} disabled />
+        <OverflowMenuItem itemText="Log out" onClick={logout} hasDivider />
+      </OverflowMenu>
+    </header>
+  );
+}
+
 export default function App({ keycloak }) {
   const [me, setMe] = useState(null);
   const [toasts, setToasts] = useState([]);
-  const [switcher, setSwitcher] = useState(false);
-  const navigate = useNavigate();
+  const [crumb, setCrumb] = useState(null);
 
   const notify = useCallback((kind, title, subtitle) => {
     const id = Math.random();
@@ -44,39 +70,18 @@ export default function App({ keycloak }) {
   useEffect(() => { api.get('/me').then(setMe).catch((e) => notify('error', 'Cannot load profile', e.message)); }, [notify]);
 
   return (
-    <Ctx.Provider value={{ me, notify }}>
-      <Header aria-label="Leo IDP Hub">
-        <SkipToContent />
-        <HeaderName href="/" prefix="Leo" onClick={(e) => { e.preventDefault(); navigate('/'); }}>IDP Hub</HeaderName>
-        <Tag size="sm" type="purple" className="lh-header-tag">PoC on Camunda 8.10</Tag>
-        <HeaderGlobalBar>
-          <span className="lh-user">{keycloak.tokenParsed?.preferred_username}</span>
-          <HeaderGlobalAction aria-label="Camunda apps" isActive={switcher} onClick={() => setSwitcher((s) => !s)}>
-            <SwitcherIcon size={20} />
-          </HeaderGlobalAction>
-          <HeaderGlobalAction aria-label="Log out" tooltipAlignment="end" onClick={logout}>
-            <Logout size={20} />
-          </HeaderGlobalAction>
-        </HeaderGlobalBar>
-        <HeaderPanel expanded={switcher} onHeaderPanelFocus={() => {}}>
-          <Switcher aria-label="Camunda apps">
-            <SwitcherItem aria-label="Camunda Hub" href="https://camunda-hub.leo6103.com" target="_blank">Camunda Hub</SwitcherItem>
-            <SwitcherItem aria-label="Operate" href="https://camunda.leo6103.com/operate" target="_blank">Operate</SwitcherItem>
-            <SwitcherItem aria-label="Tasklist" href="https://camunda.leo6103.com/tasklist" target="_blank">Tasklist</SwitcherItem>
-            <SwitcherDivider />
-            <SwitcherItem aria-label="Leo IDP Hub" href="/" isSelected>Leo IDP Hub</SwitcherItem>
-          </Switcher>
-        </HeaderPanel>
-      </Header>
-      <Content className="lh-content">
+    <Ctx.Provider value={{ me, notify, setCrumb }}>
+      <TopBar keycloak={keycloak} crumb={crumb} />
+      <main className="lh-content">
         <Boundary>
           <Routes>
             <Route path="/" element={<Projects />} />
+            <Route path="/projects" element={<Projects />} />
             <Route path="/projects/:id" element={<ProjectPage />} />
             <Route path="/projects/:id/:tab" element={<ProjectPage />} />
           </Routes>
         </Boundary>
-      </Content>
+      </main>
       <div className="lh-toasts">
         {toasts.map((t) => (
           <ToastNotification key={t.id} kind={t.kind} title={t.title} subtitle={t.subtitle} timeout={0} lowContrast

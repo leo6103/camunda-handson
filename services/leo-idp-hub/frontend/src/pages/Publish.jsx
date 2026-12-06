@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Stack, Button, Tile, Tag, Modal, TextInput, Select, SelectItem, InlineLoading, Link, CodeSnippet,
+  Stack, Button, Tag, Modal, TextInput, Select, SelectItem, InlineLoading, Link, CodeSnippet,
   Table, TableHead, TableRow, TableHeader, TableBody, TableCell, TableContainer, TableToolbar, TableToolbarContent,
 } from '@carbon/react';
-import { Rocket, Download, FlowConnection, Upload, Launch, Renew } from '@carbon/icons-react';
+import { Download, FlowConnection, Upload, Launch, Renew } from '@carbon/icons-react';
 import { api, download } from '../api.js';
 import { useApp } from '../App.jsx';
 
-export default function Publish({ project, validation }) {
+export default function Publish({ project }) {
   const { notify } = useApp();
   const [versions, setVersions] = useState([]);
   const [hub, setHub] = useState(null);
@@ -29,15 +29,6 @@ export default function Publish({ project, validation }) {
   }, [project.id, notify]);
   useEffect(() => { load(); }, [load]);
 
-  const publish = async () => {
-    try {
-      const v = await api.post(`/projects/${project.id}/versions`, { accuracy: validation?.accuracy ?? null });
-      if (v.hubVersionKey) notify('success', `Published version ${v.version} to Camunda Hub`, `${v.templateId}: shown in "Choose element template"`);
-      else if (v.hubError) notify('warning', `Published version ${v.version}, but not to Camunda Hub`, v.hubError);
-      else notify('success', `Published version ${v.version}`, v.templateId);
-      load();
-    } catch (e) { notify('error', 'Cannot publish', e.message); }
-  };
   const syncHub = async (v) => {
     setSyncing(v.id);
     try {
@@ -66,23 +57,14 @@ export default function Publish({ project, validation }) {
 
   return (
     <Stack gap={6}>
-      <Tile className="lh-tile">
-        <div className="lh-row">
-          <div>
-            <h3 className="lh-h3">Publish a template version</h3>
-            <p className="lh-muted">Freezes the fields, types, prompts, model and engine as an element template for the cluster's IDP connector
-              ({project.fields.length} fields, {project.modelId}). Use it in a process created here, download it for Desktop Modeler, or let it flow into Camunda Hub.</p>
-            {hub && (hub.enabled
-              ? <p className="lh-muted">Camunda Hub: {hub.error
-                ? <Tag type="red" size="sm">unreachable: {hub.error}</Tag>
-                : <>every version {hub.autoSync ? 'is published automatically' : 'can be published with its Hub button'} to the project <b>{hub.project}</b> and shows up in <i>Choose element template</i> for everyone in the organization.</>}</p>
-              : <p className="lh-muted">Camunda Hub sync is off (no <code>CAMUNDA_HUB_CLIENT_SECRET</code>): download the JSON and upload it in Hub.</p>)}
-          </div>
-          <Button renderIcon={Rocket} disabled={project.fields.length === 0} onClick={publish}>
-            Publish version {(versions[0]?.version ?? 0) + 1}
-          </Button>
-        </div>
-      </Tile>
+      <div>
+        <h2 className="lh-h2">Versions</h2>
+        {hub && (hub.enabled
+          ? <p className="lh-muted">{hub.error
+            ? <>Camunda Hub is unreachable: {hub.error}</>
+            : <>Publish creates a version of the element template ({project.fields.length} fields, {project.modelId}) and shares it with the organization in Camunda Hub (project <b>{hub.project}</b>), where it shows in <i>Choose element template</i>.</>}</p>
+          : <p className="lh-muted">Camunda Hub sync is off (no <code>CAMUNDA_HUB_CLIENT_SECRET</code>): download the JSON and upload it in Hub.</p>)}
+      </div>
 
       <TableContainer title="Template versions">
         <Table size="md">
@@ -102,7 +84,7 @@ export default function Publish({ project, validation }) {
                 <TableCell>
                   {v.hubVersionKey && <Tag type="green" size="sm" title={`Hub version ${v.hubVersionKey}, ${v.hubSyncedAt}`}>in Hub</Tag>}
                   {!v.hubVersionKey && v.hubError && <Tag type="red" size="sm" title={v.hubError}>failed</Tag>}
-                  {!v.hubVersionKey && !v.hubError && <Tag type="gray" size="sm">not in Hub</Tag>}
+                  {!v.hubVersionKey && !v.hubError && <span className="lh-muted">not shared</span>}
                   {hub?.enabled && !v.hubVersionKey && (syncing === v.id
                     ? <InlineLoading description="Publishing..." />
                     : <Button kind="ghost" size="sm" renderIcon={Renew} onClick={() => syncHub(v)}>{v.hubError ? 'Retry' : 'Publish to Hub'}</Button>)}

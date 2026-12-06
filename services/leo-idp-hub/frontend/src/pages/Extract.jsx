@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
-  Grid, Column, Tile, Stack, Button, TextInput, TextArea, Select, SelectItem, Toggle, Tag, InlineLoading,
-  InlineNotification, Link,
+  Stack, Button, TextInput, TextArea, Select, SelectItem, Toggle, Tag, InlineLoading, InlineNotification, Link,
 } from '@carbon/react';
-import { Add, TrashCan, Launch } from '@carbon/icons-react';
+import { TrashCan, Launch } from '@carbon/icons-react';
 import { api } from '../api.js';
 import { useApp } from '../App.jsx';
 import ModelBar from './ModelBar.jsx';
@@ -75,7 +75,9 @@ export default function Extract({ project, setProject, documents, reload }) {
   const fieldsRef = useRef(fields);
   const [unsaved, setUnsaved] = useState(false);
   const [draft, setDraft] = useState({ name: '', prompt: '' });
-  const [docId, setDocId] = useState(documents[0]?.id ?? '');
+  const [params, setParams] = useSearchParams();
+  const docId = documents.some((d) => d.id === params.get('doc')) ? params.get('doc') : (documents[0]?.id ?? '');
+  const setDocId = (v) => setParams(v ? { doc: v } : {}, { replace: true });
   const [preview, setPreview] = useState(null);
   const [run, setRun] = useState(null);
   const [values, setValues] = useState({});
@@ -85,7 +87,6 @@ export default function Extract({ project, setProject, documents, reload }) {
 
   const setFields = (next) => { fieldsRef.current = next; setFieldsState(next); };
 
-  useEffect(() => { if (!docId && documents[0]) setDocId(documents[0].id); }, [documents, docId]);
   useEffect(() => {
     let url;
     setRun(null);
@@ -134,110 +135,116 @@ export default function Extract({ project, setProject, documents, reload }) {
   const done = run?.status === 'COMPLETED';
 
   return (
-    <Grid condensed className="lh-grid">
-      <Column lg={10} md={8} sm={4}>
-        <Stack gap={5}>
-          <Tile className="lh-tile">
-            <Stack gap={5}>
-              <h3 className="lh-h3">Model &amp; extraction</h3>
-              <div className="lh-mx">
-                <div className="lh-mx-selects">
-                  <ModelBar project={project} setProject={setProject} />
-                  <Select id="doc" labelText="Test document" value={docId} onChange={(e) => setDocId(e.target.value)}>
-                    {documents.length === 0 && <SelectItem value="" text="Upload a document first" />}
-                    {documents.map((d) => <SelectItem key={d.id} value={d.id} text={d.fileName + (d.expected ? '  (test case)' : '')} />)}
-                  </Select>
+    <div className="lh-extract">
+      <div className="lh-extract-left">
+        <section className="lh-card lh-fields-card">
+          <div className="lh-row">
+            <h3 className="lh-card-title">Extraction fields</h3>
+            {unsaved && <Tag size="sm" type="warm-gray">not saved: a field needs a valid name and a prompt</Tag>}
+          </div>
+          <div className="lh-addrow">
+            <TextInput id="add-name" labelText="Field name" placeholder="Field name" value={draft.name}
+              invalid={!!draft.name && !FIELD_NAME.test(draft.name)} invalidText="Letters, digits and _ only"
+              onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+            <TextInput id="add-prompt" labelText="Prompt" placeholder="Add prompt - describe the expected outcome" value={draft.prompt}
+              onChange={(e) => setDraft({ ...draft, prompt: e.target.value })} />
+            <Button kind="tertiary" disabled={!FIELD_NAME.test(draft.name) || !draft.prompt.trim()} onClick={add}>Add field</Button>
+          </div>
+          <div className="lh-fields-scroll">
+            {fields.length === 0 && <p className="lh-muted">No fields yet. A field is a name the process will use and a prompt that tells the model what to look for.</p>}
+            {fields.map((f, i) => {
+              const exp = expected[f.name];
+              const mismatch = done && exp !== undefined && exp !== null && !same(values[f.name], exp);
+              return (
+                <div key={i} className="lh-hfield">
+                  <div className="lh-hfield-grid">
+                    <Stack gap={4}>
+                      <TextInput id={`fn-${i}`} labelText="Field name" value={f.name} placeholder="invoiceNumber"
+                        invalid={!!f.name && !FIELD_NAME.test(f.name)} invalidText="Letters, digits and _ only"
+                        onChange={(e) => type(i, { name: e.target.value })} onBlur={() => persist()} />
+                      <div className="lh-prompt">
+                        <TextArea id={`fp-${i}`} labelText="Prompt" rows={2} value={f.prompt} placeholder="Describe what to extract"
+                          onChange={(e) => type(i, { prompt: e.target.value })} onBlur={() => persist()} />
+                      </div>
+                    </Stack>
+                    <TextArea id={`fv-${i}`} labelText="Extracted value" rows={5} value={values[f.name] ?? ''} disabled={!done}
+                      invalid={mismatch} invalidText={`Doesn't match expected output: ${show(exp)}`}
+                      helperText={!mismatch && exp !== undefined && exp !== null ? `Expected output: ${show(exp)}` : undefined}
+                      onChange={(e) => setValues({ ...values, [f.name]: e.target.value })} />
+                    <Button kind="ghost" size="sm" hasIconOnly iconDescription="Delete field" tooltipPosition="left" renderIcon={TrashCan} onClick={() => remove(i)} />
+                  </div>
+                  {done && <Evidence detail={run.details?.[f.name]} verdict={run.normalized?.validation?.[f.name]} threshold={project.confidenceThreshold} />}
+                  <details className="lh-more">
+                    <summary>Type, required and rules{f.required || f.pattern || f.allowedText ? ' (set)' : ''}</summary>
+                    <div className="lh-field-top">
+                      <Select id={`ft-${i}`} size="sm" labelText="Type" value={f.type} onChange={(e) => commit(i, { type: e.target.value })}>
+                        {TYPES.map((t) => <SelectItem key={t} value={t} text={t.toLowerCase()} />)}
+                      </Select>
+                      <Toggle id={`fr-${i}`} size="sm" labelText="Required" labelA="" labelB="" toggled={f.required} onToggle={(v) => commit(i, { required: v })} />
+                    </div>
+                    {f.type === 'STRING' && (
+                      <div className="lh-rules">
+                        <TextInput id={`fa-${i}`} size="sm" labelText="Allowed values" value={f.allowedText ?? ''} placeholder="Paid, Unpaid (empty: any value)"
+                          onChange={(e) => type(i, { allowedText: e.target.value })} onBlur={() => persist()} />
+                        <TextInput id={`fx-${i}`} size="sm" labelText="Pattern (regular expression)" value={f.pattern ?? ''} placeholder="^INV-[0-9]+$"
+                          invalid={!validRegex(f.pattern)} invalidText="Not a valid regular expression"
+                          onChange={(e) => type(i, { pattern: e.target.value })} onBlur={() => persist()} />
+                      </div>
+                    )}
+                  </details>
                 </div>
-                <div className="lh-mx-actions">
-                  <Button disabled={!docId || busy || fields.length === 0} onClick={extract}>{busy ? 'Extracting...' : 'Extract document'}</Button>
-                  <Button kind="tertiary" disabled={!done} onClick={saveTestCase}>Save as test case</Button>
-                </div>
-              </div>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="lh-card">
+          <h3 className="lh-card-title">Model &amp; extraction</h3>
+          <div className="lh-mx">
+            <div className="lh-mx-selects">
+              <ModelBar project={project} setProject={setProject} />
+            </div>
+            <div className="lh-mx-actions">
+              <Button disabled={!docId || busy || fields.length === 0} onClick={extract}>{busy ? 'Extracting...' : 'Extract document'}</Button>
+              <Button kind="tertiary" disabled={!done} onClick={saveTestCase}>Save as test case</Button>
+            </div>
+          </div>
+          {(busy || run) && (
+            <div className="lh-mx-note">
               {busy && <InlineLoading description={`Running ${project.modelId} through the cluster's IDP connector...`} />}
               {done && flagged.length > 0 && (
                 <InlineNotification kind="warning" lowContrast hideCloseButton title="A person should check"
-                  subtitle={`${flagged.map(([n]) => n).join(', ')}. A process built from this template sends it to "Review extraction"; here it waits in the Review tab.`} />
+                  subtitle={`${flagged.map(([n]) => n).join(', ')}: a process built from this template sends it to "Review extraction"; here it waits in the Review tab.`} />
               )}
               {done && (
                 <div>
                   <span className="lh-muted">{run.totalTokens ?? '?'} tokens, {(run.latencyMs / 1000).toFixed(1)} s · </span>
                   {/* a link inside InlineNotification makes Carbon throw, so it sits next to it */}
-                  <Link href={run.operateUrl} target="_blank" renderIcon={Launch}>Instance in Operate</Link>
+                  <Link href={run.operateUrl} target="_blank" renderIcon={Launch} size="sm">Instance in Operate</Link>
                 </div>
               )}
               {run?.status === 'FAILED' && <InlineNotification kind="error" lowContrast hideCloseButton title="Extraction failed" subtitle={run.error} />}
-            </Stack>
-          </Tile>
+            </div>
+          )}
+        </section>
+      </div>
 
-          <Tile className="lh-tile">
-            <Stack gap={5}>
-              <div className="lh-row">
-                <h3 className="lh-h3">Extraction fields</h3>
-                {unsaved && <Tag size="sm" type="warm-gray">not saved: a field needs a valid name and a prompt</Tag>}
-              </div>
-              <div className="lh-addrow">
-                <TextInput id="add-name" labelText="Field name" placeholder="Field name" value={draft.name}
-                  invalid={!!draft.name && !FIELD_NAME.test(draft.name)} invalidText="Letters, digits and _ only"
-                  onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-                <TextInput id="add-prompt" labelText="Prompt" placeholder="Add prompt - describe the expected outcome" value={draft.prompt}
-                  onChange={(e) => setDraft({ ...draft, prompt: e.target.value })} />
-                <Button kind="tertiary" renderIcon={Add} disabled={!FIELD_NAME.test(draft.name) || !draft.prompt.trim()} onClick={add}>Add field</Button>
-              </div>
-              {fields.length === 0 && <p className="lh-muted">No fields yet. A field is a name the process will use and a prompt that tells the model what to look for.</p>}
-              {fields.map((f, i) => {
-                const exp = expected[f.name];
-                const mismatch = done && exp !== undefined && exp !== null && !same(values[f.name], exp);
-                return (
-                  <div key={i} className="lh-hfield">
-                    <div className="lh-hfield-grid">
-                      <Stack gap={4}>
-                        <TextInput id={`fn-${i}`} labelText="Field name" value={f.name} placeholder="invoiceNumber"
-                          invalid={!!f.name && !FIELD_NAME.test(f.name)} invalidText="Letters, digits and _ only"
-                          onChange={(e) => type(i, { name: e.target.value })} onBlur={() => persist()} />
-                        <TextArea id={`fp-${i}`} labelText="Prompt" rows={2} value={f.prompt} placeholder="Describe what to extract"
-                          onChange={(e) => type(i, { prompt: e.target.value })} onBlur={() => persist()} />
-                      </Stack>
-                      <TextArea id={`fv-${i}`} labelText="Extracted value" rows={5} value={values[f.name] ?? ''} disabled={!done}
-                        placeholder={done ? '' : 'Run "Extract document" to see the value'}
-                        invalid={mismatch} invalidText={`Doesn't match expected output: ${show(exp)}`}
-                        helperText={!mismatch && exp !== undefined && exp !== null ? `Expected output: ${show(exp)}` : undefined}
-                        onChange={(e) => setValues({ ...values, [f.name]: e.target.value })} />
-                      <Button kind="ghost" hasIconOnly iconDescription="Delete field" tooltipPosition="left" renderIcon={TrashCan} onClick={() => remove(i)} />
-                    </div>
-                    {done && <Evidence detail={run.details?.[f.name]} verdict={run.normalized?.validation?.[f.name]} threshold={project.confidenceThreshold} />}
-                    <details className="lh-more">
-                      <summary>Type, required and rules{f.required || f.pattern || f.allowedText ? ' (set)' : ''}</summary>
-                      <div className="lh-field-top">
-                        <Select id={`ft-${i}`} size="sm" labelText="Type" value={f.type} onChange={(e) => commit(i, { type: e.target.value })}>
-                          {TYPES.map((t) => <SelectItem key={t} value={t} text={t.toLowerCase()} />)}
-                        </Select>
-                        <Toggle id={`fr-${i}`} size="sm" labelText="Required" labelA="" labelB="" toggled={f.required} onToggle={(v) => commit(i, { required: v })} />
-                      </div>
-                      {f.type === 'STRING' && (
-                        <div className="lh-rules">
-                          <TextInput id={`fa-${i}`} size="sm" labelText="Allowed values" value={f.allowedText ?? ''} placeholder="Paid, Unpaid (empty: any value)"
-                            onChange={(e) => type(i, { allowedText: e.target.value })} onBlur={() => persist()} />
-                          <TextInput id={`fx-${i}`} size="sm" labelText="Pattern (regular expression)" value={f.pattern ?? ''} placeholder="^INV-[0-9]+$"
-                            invalid={!validRegex(f.pattern)} invalidText="Not a valid regular expression"
-                            onChange={(e) => type(i, { pattern: e.target.value })} onBlur={() => persist()} />
-                        </div>
-                      )}
-                    </details>
-                  </div>
-                );
-              })}
-            </Stack>
-          </Tile>
-        </Stack>
-      </Column>
-      <Column lg={6} md={8} sm={4}>
-        <Tile className="lh-tile">
+      <section className="lh-card lh-viewer">
+        <div className="lh-viewer-bar">
+          <Select id="doc" inline hideLabel labelText="Document" size="sm" value={docId} onChange={(e) => setDocId(e.target.value)}>
+            {documents.length === 0 && <SelectItem value="" text="Upload a document first" />}
+            {documents.map((d) => <SelectItem key={d.id} value={d.id} text={d.fileName + (d.expected ? '  (test case)' : '')} />)}
+          </Select>
+          <span className="lh-spacer" />
+          {doc && <span className="lh-muted">{doc.contentType}</span>}
+        </div>
+        <div className="lh-viewer-body">
           {preview && doc ? (doc.contentType.startsWith('image/')
-            ? <img className="lh-preview" src={preview} alt={doc.fileName} />
-            : <iframe className="lh-preview" src={preview} title={doc.fileName} />)
-            : <p className="lh-muted">The test document shows here.</p>}
-        </Tile>
-      </Column>
-    </Grid>
+            ? <img src={preview} alt={doc.fileName} />
+            : <iframe src={`${preview}#toolbar=0&navpanes=0&view=FitH`} title={doc.fileName} />)
+            : <div className="lh-viewer-empty">The document shows here.</div>}
+        </div>
+      </section>
+    </div>
   );
 }

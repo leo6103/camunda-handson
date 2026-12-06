@@ -6,6 +6,12 @@ Hub), login through the same Keycloak realm as Hub/Operate.
 
 ## What it does (OpenAI features only)
 
+The screens copy Camunda Hub's IDP project layout (checked side by side against Hub 8.10): the pill tabs *Upload
+documents / Extract data / Validate extraction*, with *Versions*, *Publish* and a menu (*Settings*) on the right; Extract
+data has the Extraction fields card above Model & extraction and the document on the right. What Hub does not have is
+added as two more tabs (*Review*, *Runs*) or inside a tab (field rules under "Type, required and rules", evidence under a
+value, *Compare models* under Validate), never as a new layout.
+
 | Hub screen | leo-idp-hub |
 |---|---|
 | IDP projects | create with model (gpt-4.1, gpt-4.1-mini, gpt-4o, gpt-4o-mini) and engine (Fast extract = PDFBox text, Multimodal) |

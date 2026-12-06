@@ -1,82 +1,182 @@
 @use '@carbon/react';
 
-body { margin: 0; background: #f4f4f4; }
-.lh-content { padding: 4rem 2rem 3rem; max-width: 1600px; margin: 0 auto; }
-.lh-header-tag { margin-left: .5rem; align-self: center; }
-.lh-user { color: #525252; font-size: .875rem; align-self: center; margin-right: .5rem; }
-.lh-h1 { font-size: 1.75rem; font-weight: 400; margin: 0 0 .25rem; }
-.lh-h3 { font-size: 1rem; font-weight: 600; margin: 0 0 .25rem; }
-.lh-h4 { font-size: .875rem; font-weight: 600; margin: 0 0 .5rem; }
-.lh-muted { color: #6f6f6f; font-size: .875rem; }
-.lh-tags { margin-top: .5rem; }
-.lh-title { display: flex; justify-content: space-between; }
-.lh-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
-.lh-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
-.lh-name { display: inline-flex; align-items: center; gap: .5rem; }
+/*
+ * Camunda Hub's look on top of Carbon components: light grey page, white rounded cards with a thin border,
+ * grey table headers, black rounded primary buttons, outlined rounded inputs, pill tabs.
+ */
+$page: #f7f7f7;
+$line: #e4e4e7;
+$text: #18181b;
+$muted: #71717a;
+
+body { margin: 0; background: $page; color: $text; font-size: 14px; font-family: 'IBM Plex Sans', system-ui, -apple-system, sans-serif; }
+
+/* ---- top bar: logo, breadcrumb, licence-like chip, apps, user ---------------------------------- */
+.lh-top { position: sticky; top: 0; z-index: 8000; height: 48px; display: flex; align-items: center; gap: .75rem; padding: 0 1rem;
+  background: #fff; border-bottom: 1px solid $line; }
+.lh-logo { width: 24px; height: 24px; border-radius: 4px; background: $text; color: #fff; display: grid; place-items: center;
+  font-weight: 700; font-size: 13px; text-decoration: none; }
+.lh-crumbs { display: flex; align-items: center; gap: .6rem; font-size: 15px; font-weight: 500; color: $text; min-width: 0;
+  a { color: $text; text-decoration: none; display: inline-flex; align-items: center; gap: .4rem; }
+  a:hover { text-decoration: underline; }
+  .lh-sep { color: #a1a1aa; font-weight: 400; }
+  span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: inline-flex; align-items: center; gap: .4rem; } }
+.lh-spacer { flex: 1; }
+.lh-chip { background: #e4e4e7; color: #3f3f46; border-radius: 999px; padding: .2rem .55rem; font-size: 12px; font-weight: 500; }
+.lh-avatar { width: 28px; height: 28px; min-width: 28px; border-radius: 50%; background: #ddd6fe; color: #5b21b6; display: grid; place-items: center;
+  font-size: 11px; font-weight: 600; }
+.lh-top .cds--overflow-menu { inline-size: 2.25rem; block-size: 2.25rem; min-inline-size: 2.25rem; border-radius: .5rem; display: grid; place-items: center; }
+.lh-top .cds--overflow-menu > span, .lh-top .cds--overflow-menu .lh-avatar { flex-shrink: 0; }
+.lh-top .cds--overflow-menu:hover { background: #f4f4f5; }
+
+.lh-content { padding: 1.25rem 2.5rem 3rem; max-width: 1680px; margin: 0 auto; }
+
+/* ---- typography ---------------------------------------------------------------------------------- */
+.lh-h1 { font-size: 1.75rem; font-weight: 500; margin: 1.25rem 0 0; letter-spacing: -.01em; }
+.lh-h2 { font-size: 1.25rem; font-weight: 500; margin: 0; }
+.lh-h3 { font-size: 15px; font-weight: 500; margin: 0 0 .25rem; color: $text; }
+.lh-h4 { font-size: 14px; font-weight: 600; margin: 0 0 .5rem; }
+.lh-muted { color: $muted; font-size: 13px; }
+.lh-sub { color: $muted; font-size: 12px; }
+.lh-error { color: #b91c1c; font-size: 12px; }
+
+/* ---- layout helpers ------------------------------------------------------------------------------ */
+.lh-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.lh-actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.lh-name { display: inline-flex; align-items: center; gap: .6rem; }
 .lh-click { cursor: pointer; }
 .lh-grid { margin: 0; padding: 0; }
-.lh-tile { background: #fff; height: 100%; }
 .lh-narrow { max-width: 40rem; }
-.lh-field { border: 1px solid #e0e0e0; padding: .75rem; background: #fafafa; display: flex; flex-direction: column; gap: .5rem; }
-.lh-field-top { display: grid; grid-template-columns: 1.4fr 1fr auto auto; gap: .75rem; align-items: end; }
-.lh-result { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: .5rem; align-items: center; }
-.lh-result code { background: #e8f0fe; padding: .15rem .4rem; }
-.lh-result code.lh-null { background: #fff1f1; color: #a2191f; }
-.lh-preview { width: 100%; height: 640px; border: 1px solid #e0e0e0; background: #fff; object-fit: contain; }
-.lh-instance { margin-top: .5rem; display: flex; flex-direction: column; gap: .25rem; font-size: .8125rem; }
-.lh-run-cell { min-width: 22rem; padding-top: .5rem !important; padding-bottom: .5rem !important; }
-.lh-pre { background: #f4f4f4; padding: .5rem; font-size: .75rem; max-height: 14rem; overflow: auto; margin: 0; }
-.lh-error { color: #a2191f; font-size: .75rem; }
-.lh-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; }
-.lh-kpi { font-size: 2rem; font-weight: 300; }
-.lh-toasts { position: fixed; right: 1rem; top: 3.5rem; z-index: 9000; display: flex; flex-direction: column; gap: .5rem; }
-.cds--tab-content { padding: 1.5rem 0 0; }
-.lh-crash { padding: 2rem; background: #fff; border-left: 4px solid #da1e28; max-width: 50rem; pre { white-space: pre-wrap; font-size: .8rem; } }
-.lh-evidence { display: flex; flex-wrap: wrap; gap: .25rem; align-items: center; }
-.lh-quote { margin: .25rem 0 0; padding: .25rem .5rem; border-left: 3px solid #8d8d8d; background: #fff; font-size: .8rem; color: #525252; width: 100%; }
-.lh-rules { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
-.lh-flagged { border-left: 4px solid #d02670; }
-.lh-models { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
-.lh-tab-count { margin-left: .5rem; }
-.lh-total td { background: #f4f4f4; }
-/* Layout of Camunda Hub's Extract data and Validate extraction screens */
-.lh-mx { display: grid; grid-template-columns: 1fr auto; gap: 1.5rem; }
-.lh-mx-selects { display: flex; flex-direction: column; gap: 1rem; }
-.lh-mx-actions { display: flex; flex-direction: column; gap: 1rem; border-left: 1px solid #e0e0e0; padding-left: 1.5rem; justify-content: flex-start; }
-.lh-addrow { display: grid; grid-template-columns: 1fr 2.5fr auto; gap: 1rem; align-items: end; }
-.lh-hfield { border: 1px solid #e0e0e0; border-radius: 1rem; padding: 1rem 1.25rem; display: flex; flex-direction: column; gap: .75rem; }
-.lh-hfield-grid { display: grid; grid-template-columns: 1fr 1fr auto; gap: 1.25rem; align-items: start; }
-.lh-more summary { cursor: pointer; color: #525252; font-size: .8125rem; }
-.lh-more[open] summary { margin-bottom: .75rem; }
-.lh-more .lh-field-top { grid-template-columns: 1fr auto; margin-bottom: .75rem; }
-.lh-vbar { display: grid; grid-template-columns: minmax(14rem, 1fr) minmax(14rem, 1fr) auto 1fr; gap: 1rem; align-items: start; }
-.lh-vbar-test { padding-top: 1.5rem; }
-.lh-vbar-sum { display: flex; gap: 1rem; justify-content: flex-end; align-items: center; padding-top: 1.75rem; }
-.lh-ok { color: #198038; display: inline-flex; align-items: center; gap: .35rem; }
-.lh-bad { color: #da1e28; display: inline-flex; align-items: center; gap: .35rem; }
-.lh-vsearch { max-width: 28rem; }
+.lh-page-head { display: flex; justify-content: space-between; align-items: center; margin: 1.25rem 0 1rem; }
 
-/* Camunda Hub's look on top of Carbon: outlined rounded fields, black primary buttons, pill tabs, rounded cards. */
-.cds--text-input, .cds--text-area, .cds--select-input, .cds--search-input { background: #fff; border: 1px solid #c6c6c6; border-radius: .5rem; }
-.cds--search-input { padding-left: 2.5rem; }
-.cds--text-input--invalid, .cds--text-area--invalid { border-color: #da1e28; }
-.cds--text-input:focus, .cds--text-area:focus, .cds--select-input:focus { outline: 2px solid #161616; outline-offset: -2px; }
-.cds--btn { border-radius: .5rem; }
-.cds--btn--primary { background: #161616; }
-.cds--btn--primary:hover { background: #393939; }
-.cds--btn--tertiary { color: #161616; border-color: #8d8d8d; background: #fff; }
-.cds--btn--tertiary:hover { background: #f4f4f4; color: #161616; border-color: #8d8d8d; }
-.cds--btn--tertiary:disabled { background: #fff; }
-.lh-tile { border-radius: 1rem; }
-.cds--tabs.cds--tabs--contained { display: inline-flex; background: #ececec; border-radius: .75rem; padding: 4px; min-block-size: 0; }
-.cds--tabs--contained .cds--tabs__nav { background: transparent; }
-.cds--tabs--contained .cds--tabs__nav-item { background: transparent; border-radius: .5rem; min-block-size: 2.25rem; }
-.cds--tabs--contained .cds--tabs__nav-item .cds--tabs__nav-link { border-radius: .5rem; box-shadow: none; border-block-end: 0; min-block-size: 2.25rem; padding-block: .5rem; }
-.cds--tabs--contained .cds--tabs__nav-item:hover:not(.cds--tabs__nav-item--selected):not(.cds--tabs__nav-item--disabled) { background: #dedede; }
-.cds--tabs--contained .cds--tabs__nav-item--selected { background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); }
-.cds--tabs--contained .cds--tabs__nav-item--selected .cds--tabs__nav-link { box-shadow: none; }
-.cds--tabs--contained .cds--tabs__nav-item::before, .cds--tabs--contained .cds--tabs__nav-item::after { display: none; }
-.cds--tabs--contained .cds--tabs__nav-item + .cds--tabs__nav-item::before { display: none; }
-.cds--tabs--contained .cds--tabs__nav-item { box-shadow: none; }
-.cds--tabs--contained .cds--tabs__nav-item--selected { box-shadow: 0 1px 3px rgba(0, 0, 0, .2); }
-.cds--tabs--contained .cds--tabs__nav-item .cds--tabs__nav-link { border-inline: 0; }
+/* ---- project toolbar: pill tabs left, Versions / Publish / menu right ---------------------------- */
+.lh-bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1.5rem; }
+.lh-pills { display: inline-flex; gap: 2px; background: #ebebeb; border-radius: .75rem; padding: 4px;
+  button { border: 0; background: transparent; border-radius: .5rem; padding: .45rem .9rem; font: inherit; font-size: 14px;
+    font-weight: 500; color: #3f3f46; cursor: pointer; display: inline-flex; align-items: center; gap: .4rem; }
+  button:hover { color: $text; }
+  button.on { background: #fff; color: $text; box-shadow: 0 1px 2px rgba(0, 0, 0, .12); } }
+.lh-count { background: #fce7f3; color: #be185d; border-radius: 999px; font-size: 11px; padding: 0 .4rem; line-height: 1.1rem; }
+.lh-bar-right { display: flex; align-items: center; gap: .5rem; }
+
+/* ---- cards --------------------------------------------------------------------------------------- */
+.lh-card, .lh-tile { background: #fff; border: 1px solid $line; border-radius: .75rem; padding: 1rem 1.1rem; }
+.lh-tile.cds--tile { min-height: 0; }
+.lh-card-title { font-size: 15px; font-weight: 500; margin: 0 0 1rem; }
+
+/* ---- Extract data: fields + model on the left, the document on the right ------------------------- */
+.lh-extract { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; align-items: stretch;
+  height: calc(100vh - 9.5rem); min-height: 36rem; }
+.lh-extract-left { display: flex; flex-direction: column; gap: 1rem; min-height: 0; }
+.lh-fields-card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.lh-fields-scroll { overflow-y: auto; display: flex; flex-direction: column; gap: .75rem; padding-right: .25rem; margin-right: -.25rem; }
+.lh-addrow { display: grid; grid-template-columns: 1fr 2.2fr auto; gap: .75rem; align-items: end; margin-bottom: 1rem; }
+.lh-hfield { border: 1px solid $line; border-radius: .75rem; padding: .9rem 1rem; display: flex; flex-direction: column; gap: .6rem; }
+.lh-hfield-grid { display: grid; grid-template-columns: 1fr 1fr auto; gap: 1rem; align-items: start; }
+.lh-hfield-grid .cds--text-area { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 13px; }
+.lh-hfield-grid .lh-prompt .cds--text-area { font-family: inherit; font-size: 14px; }
+.lh-more summary { cursor: pointer; color: $muted; font-size: 12px; }
+.lh-more[open] summary { margin-bottom: .6rem; }
+.lh-field-top { display: grid; grid-template-columns: 1fr auto; gap: .75rem; align-items: end; margin-bottom: .6rem; }
+.lh-rules { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+.lh-mx { display: grid; grid-template-columns: 1fr auto; gap: 1.25rem; }
+.lh-mx-selects { display: flex; flex-direction: column; gap: .9rem; }
+.lh-mx-actions { display: flex; flex-direction: column; justify-content: space-between; gap: 1rem; border-left: 1px solid $line; padding-left: 1.25rem;
+  .cds--btn { width: 100%; } }
+.lh-mx-note { margin-top: .9rem; display: flex; flex-direction: column; gap: .5rem; }
+.lh-viewer { display: flex; flex-direction: column; padding: 0; overflow: hidden; min-height: 0; }
+.lh-viewer-bar { display: flex; align-items: center; gap: .75rem; padding: .6rem .9rem; border-bottom: 1px solid $line;
+  .cds--select { flex: 1; max-width: 26rem; } }
+.lh-viewer-body { flex: 1; min-height: 0; background: #f4f4f5; }
+.lh-viewer-body iframe, .lh-viewer-body img { width: 100%; height: 100%; border: 0; object-fit: contain; display: block; }
+.lh-viewer-empty { display: grid; place-items: center; height: 100%; color: $muted; }
+.lh-preview { width: 100%; height: 640px; border: 1px solid $line; border-radius: .5rem; background: #fff; object-fit: contain; }
+
+/* ---- Upload documents ---------------------------------------------------------------------------- */
+.lh-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1rem; }
+.lh-search { width: 20rem; }
+.lh-search-row { margin-bottom: 1rem; }
+.lh-row-actions { display: flex; justify-content: flex-end; align-items: center; gap: .25rem; opacity: 0; transition: opacity .1s; }
+tr:hover .lh-row-actions, tr:focus-within .lh-row-actions { opacity: 1; }
+.lh-badge { display: inline-block; margin-left: .5rem; font-size: 11px; color: #15803d; background: #dcfce7; border-radius: 999px; padding: 0 .45rem; }
+
+/* ---- Validate extraction ------------------------------------------------------------------------- */
+.lh-vbar { display: grid; grid-template-columns: 19.5rem 19.5rem auto 1fr; gap: 1rem; align-items: start; }
+.lh-vbar-test { padding-top: 1.45rem; }
+.lh-vbar-sum { display: flex; gap: .75rem; justify-content: flex-end; align-items: center; padding-top: 1.75rem; color: $text; }
+.lh-vsearch { max-width: 20rem; }
+.lh-ok { color: #15803d; display: inline-flex; align-items: center; gap: .3rem; }
+.lh-bad { color: #dc2626; display: inline-flex; align-items: center; gap: .3rem; }
+.lh-models { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
+.lh-total td { background: #fafafa !important; }
+
+/* ---- evidence, review, runs, versions ----------------------------------------------------------- */
+.lh-evidence { display: flex; flex-wrap: wrap; gap: .25rem; align-items: center; }
+.lh-quote { margin: .25rem 0 0; padding: .3rem .6rem; border-left: 3px solid #a1a1aa; background: #fafafa; font-size: 12px; color: #52525b; width: 100%; border-radius: 0 .25rem .25rem 0; }
+.lh-field { border: 1px solid $line; border-radius: .75rem; padding: .75rem; background: #fff; display: flex; flex-direction: column; gap: .5rem; }
+.lh-flagged { border-left: 4px solid #db2777; }
+.lh-result code { background: #eef2ff; padding: .15rem .4rem; border-radius: .25rem; }
+.lh-instance { margin-top: .5rem; display: flex; flex-direction: column; gap: .25rem; font-size: 13px; }
+.lh-run-cell { min-width: 22rem; padding-top: .5rem !important; padding-bottom: .5rem !important; }
+.lh-pre { background: #fafafa; border: 1px solid $line; border-radius: .5rem; padding: .5rem; font-size: 12px; max-height: 14rem; overflow: auto; margin: 0; }
+.lh-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; }
+.lh-kpi { font-size: 1.75rem; font-weight: 400; }
+.lh-toasts { position: fixed; right: 1rem; top: 3.75rem; z-index: 9000; display: flex; flex-direction: column; gap: .5rem; }
+.lh-crash { margin: 2rem; padding: 2rem; background: #fff; border: 1px solid $line; border-left: 4px solid #dc2626; border-radius: .75rem; max-width: 50rem;
+  pre { white-space: pre-wrap; font-size: .8rem; } }
+
+/* ---- Carbon controls in Hub's style ------------------------------------------------------------- */
+.cds--label { font-size: 14px; color: $text; font-weight: 400; margin-bottom: .4rem; letter-spacing: 0; }
+.cds--form__helper-text { font-size: 12px; color: $muted; letter-spacing: 0; }
+.cds--text-input, .cds--text-area, .cds--select-input, .cds--search-input, .cds--number input[type=number] {
+  background: #fff; border: 1px solid #d4d4d8; border-radius: .5rem; color: $text; font-size: 14px; letter-spacing: 0; }
+.cds--text-input, .cds--select-input { block-size: 2.25rem; }
+.cds--text-input:disabled, .cds--text-area:disabled { background: #fafafa; border-color: $line; }
+.cds--text-input--invalid, .cds--text-area--invalid { border-color: #dc2626 !important; }
+.cds--text-input:focus, .cds--text-area:focus, .cds--select-input:focus, .cds--search-input:focus {
+  outline: 2px solid $text; outline-offset: -1px; }
+.cds--select-input__wrapper { border-radius: .5rem; }
+.cds--search { border-radius: .5rem; }
+.cds--search-input { padding-inline-start: 2.25rem; block-size: 2.25rem; border-block-end: 1px solid #d4d4d8; }
+.cds--search-magnifier { inset-inline-start: .75rem; }
+.cds--search-close::before { display: none; }
+
+.cds--btn { border-radius: .5rem; font-weight: 500; letter-spacing: 0; font-size: 14px; min-block-size: 2.25rem; block-size: auto;
+  padding-block: .4rem; padding-inline: .9rem; align-items: center; justify-content: center; gap: .4rem; max-inline-size: none; }
+.cds--btn .cds--btn__icon { position: static; margin: 0; }
+.cds--btn--icon-only { padding: .5rem; }
+.cds--btn--primary { background: $text; border-color: $text; }
+.cds--btn--primary:hover { background: #3f3f46; }
+.cds--btn--primary:disabled { background: #e4e4e7; border-color: #e4e4e7; color: #a1a1aa; }
+.cds--btn--tertiary, .cds--btn--secondary { color: $text; border: 1px solid #d4d4d8; background: #fff; }
+.cds--btn--tertiary:hover, .cds--btn--secondary:hover { background: #f4f4f5; color: $text; border-color: #d4d4d8; }
+.cds--btn--tertiary:disabled, .cds--btn--secondary:disabled { background: #fff; color: #a1a1aa; border-color: $line; }
+.cds--btn--ghost { color: $text; }
+.cds--btn--ghost:hover { background: #f4f4f5; color: $text; }
+.cds--btn--danger--tertiary { border-radius: .5rem; }
+.cds--btn:focus { box-shadow: none; }
+.cds--btn:focus-visible { box-shadow: 0 0 0 2px #fff, 0 0 0 4px $text; }
+
+/* tables: white rows in a rounded box, grey header row */
+.cds--data-table-container { padding: 0; min-inline-size: 0; background: transparent; }
+.cds--data-table-header { background: transparent; padding: 0 0 .75rem; }
+.cds--data-table-header__title { font-size: 15px; font-weight: 500; }
+.cds--data-table-header__description { font-size: 13px; color: $muted; }
+.cds--table-toolbar { background: transparent; min-block-size: 0; margin-bottom: .75rem; }
+.cds--data-table-content { border: 1px solid $line; border-radius: .75rem; overflow: hidden; background: #fff; }
+.cds--data-table { background: #fff; }
+.cds--data-table thead tr th, .cds--data-table thead tr { background: #f4f4f5; }
+.cds--data-table th, .cds--data-table th .cds--table-header-label { font-size: 14px; font-weight: 500; color: $text; letter-spacing: 0; }
+.cds--data-table td { background: #fff; color: $text; font-size: 14px; letter-spacing: 0; border-block-start: 1px solid #f0f0f0; border-block-end: 0; }
+.cds--data-table tbody tr:hover td { background: #fafafa; }
+.cds--data-table tr.cds--expandable-row td, .cds--data-table tr.cds--expandable-row:hover td { background: #fafafa; }
+.cds--data-table .cds--table-expand__button:focus { box-shadow: none; }
+
+.cds--tag { border-radius: 999px; font-size: 12px; letter-spacing: 0; }
+.cds--inline-notification { border-radius: .5rem; max-inline-size: none; }
+.cds--modal-container { border-radius: .75rem; }
+.cds--modal-footer .cds--btn { border-radius: 0; }
+.cds--overflow-menu-options { border-radius: .5rem; box-shadow: 0 4px 16px rgba(0, 0, 0, .12); }
+.cds--overflow-menu-options__btn { font-size: 14px; }
+.cds--checkbox-label-text { font-size: 14px; }
+.cds--toggle__label-text { font-size: 14px; color: $text; }

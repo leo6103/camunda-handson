@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Button, Modal, TextInput, TextArea, Select, SelectItem, Stack, Table, TableHead, TableRow, TableHeader,
-  TableBody, TableCell, TableContainer, TableToolbar, TableToolbarContent, TableToolbarSearch, Tag,
+  TableBody, TableCell, TableContainer, Search,
 } from '@carbon/react';
 import { Add, DocumentView } from '@carbon/icons-react';
 import { api } from '../api.js';
@@ -25,39 +25,45 @@ export default function Projects() {
     try {
       const p = await api.post('/projects', form);
       setOpen(false);
-      navigate(`/projects/${p.id}/extract`);
+      navigate(`/projects/${p.id}`);
     } catch (e) { notify('error', 'Cannot create project', e.message); }
   };
 
   const shown = (projects ?? []).filter((p) => p.name.toLowerCase().includes(q.toLowerCase()));
+  const when = (t) => {
+    const d = new Date(t);
+    const today = new Date();
+    if (d.toDateString() === today.toDateString()) return 'Today';
+    if (d.toDateString() === new Date(today - 864e5).toDateString()) return 'Yesterday';
+    return d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+  };
   return (
-    <Stack gap={6}>
-      <div>
-        <h1 className="lh-h1">IDP projects</h1>
-        <p className="lh-muted">Design extraction templates, test them through the cluster's IDP connector, publish them and build processes that use them.</p>
+    <div>
+      <div className="lh-page-head">
+        <h1 className="lh-h1" style={{ margin: 0 }}>IDP projects</h1>
+        <Button renderIcon={Add} onClick={() => setOpen(true)}>Create IDP project</Button>
+      </div>
+      <div className="lh-search-row">
+        <Search id="p-search" size="lg" labelText="Search IDP projects" placeholder="Search IDP projects..." value={q}
+          onChange={(e) => setQ(e.target.value)} />
       </div>
       <TableContainer>
-        <TableToolbar>
-          <TableToolbarContent>
-            <TableToolbarSearch persistent placeholder="Search IDP projects" onChange={(e) => setQ(e.target?.value ?? '')} />
-            <Button renderIcon={Add} onClick={() => setOpen(true)}>Create IDP project</Button>
-          </TableToolbarContent>
-        </TableToolbar>
         <Table size="lg">
           <TableHead><TableRow>
-            <TableHeader>Name</TableHeader><TableHeader>Model</TableHeader><TableHeader>Engine</TableHeader>
-            <TableHeader>Fields</TableHeader><TableHeader>Created by</TableHeader><TableHeader>Last modified</TableHeader>
+            <TableHeader>Name</TableHeader><TableHeader style={{ width: '16rem' }}>Last modified</TableHeader>
+            <TableHeader style={{ width: '16rem' }}>Created by</TableHeader>
           </TableRow></TableHead>
           <TableBody>
-            {projects && shown.length === 0 && <TableRow><TableCell colSpan={6}>No IDP projects yet.</TableCell></TableRow>}
+            {projects && shown.length === 0 && <TableRow><TableCell colSpan={3}>{q ? 'No IDP project matches.' : 'No IDP projects yet.'}</TableCell></TableRow>}
             {shown.map((p) => (
-              <TableRow key={p.id} className="lh-click" onClick={() => navigate(`/projects/${p.id}/extract`)}>
-                <TableCell><span className="lh-name"><DocumentView /> {p.name}</span><div className="lh-muted">{p.description}</div></TableCell>
-                <TableCell><Tag size="sm" type="cool-gray">{p.modelId}</Tag></TableCell>
-                <TableCell>{ENGINE_LABEL[p.extractorType] ?? p.extractorType}</TableCell>
-                <TableCell>{p.fields.length}</TableCell>
+              <TableRow key={p.id} className="lh-click" onClick={() => navigate(`/projects/${p.id}`)}>
+                <TableCell>
+                  <span className="lh-name"><DocumentView size={18} />
+                    <span>{p.name}<div className="lh-sub">Unstructured extraction · {p.modelId} · {p.fields.length} field{p.fields.length === 1 ? '' : 's'}</div></span>
+                  </span>
+                </TableCell>
+                <TableCell>{when(p.updatedAt)}</TableCell>
                 <TableCell>{p.createdBy}</TableCell>
-                <TableCell>{new Date(p.updatedAt).toLocaleString()}</TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -79,6 +85,6 @@ export default function Projects() {
           </Select>
         </Stack>
       </Modal>
-    </Stack>
+    </div>
   );
 }

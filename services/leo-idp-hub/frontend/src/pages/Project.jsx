@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  Breadcrumb, BreadcrumbItem, Tabs, TabList, Tab, TabPanels, TabPanel, Tag, Stack, Button, TextInput, TextArea,
-  Select, SelectItem, FileUploaderDropContainer, Table, TableHead, TableRow, TableHeader, TableBody, TableCell,
-  TableContainer, InlineLoading,
+  Stack, Button, TextInput, TextArea, Select, SelectItem, Table, TableHead, TableRow, TableHeader, TableBody, TableCell,
+  TableContainer, InlineLoading, Search, OverflowMenu, OverflowMenuItem,
 } from '@carbon/react';
-import { TrashCan, DocumentPdf, Image } from '@carbon/icons-react';
+import { TrashCan, View } from '@carbon/icons-react';
 import { api } from '../api.js';
 import { useApp } from '../App.jsx';
 import { ENGINE_LABEL } from './Projects.jsx';
@@ -15,17 +14,25 @@ import Review from './Review.jsx';
 import Publish from './Publish.jsx';
 import Runs from './Runs.jsx';
 
-const TABS = ['documents', 'extract', 'validate', 'review', 'publish', 'runs', 'settings'];
+/** Camunda Hub's three tabs, then ours (Review, Runs). Versions and Settings open from the buttons on the right, as in Hub. */
+const PILLS = [
+  ['documents', 'Upload documents'], ['extract', 'Extract data'], ['validate', 'Validate extraction'],
+  ['review', 'Review'], ['runs', 'Runs'],
+];
+const ALIASES = { upload: 'documents', publish: 'versions' };
 
 export default function ProjectPage() {
-  const { id, tab = 'extract' } = useParams();
-  const { notify } = useApp();
+  const { id, tab: rawTab = 'documents' } = useParams();
+  const tab = ALIASES[rawTab] ?? rawTab;
+  const { notify, setCrumb } = useApp();
   const navigate = useNavigate();
   const [project, setProject] = useState(null);
   const [documents, setDocuments] = useState([]);
   const [validation, setValidation] = useState(null);
   const [comparison, setComparison] = useState(null);
   const [reviewQueue, setReviewQueue] = useState([]);
+  const [versionsKey, setVersionsKey] = useState(0);
+  const [publishing, setPublishing] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -38,94 +45,107 @@ export default function ProjectPage() {
     } catch (e) { notify('error', 'Cannot load project', e.message); }
   }, [id, notify]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { setCrumb(project?.name ?? null); return () => setCrumb(null); }, [project?.name, setCrumb]);
 
   if (!project) return <InlineLoading description="Loading project..." />;
-  const index = Math.max(0, TABS.indexOf(tab));
-  const ctx = { project, setProject, documents, reload: load, validation, setValidation, comparison, setComparison, reviewQueue, reloadReview: load };
+  const go = (t, query = '') => navigate(`/projects/${id}/${t}${query}`);
+  const ctx = { project, setProject, documents, reload: load, validation, setValidation, comparison, setComparison, reviewQueue, reloadReview: load, go };
+
+  /** Publish freezes the project as a template version; the hub then puts it into Camunda Hub for the whole organization. */
+  const publish = async () => {
+    setPublishing(true);
+    try {
+      const v = await api.post(`/projects/${project.id}/versions`, { accuracy: validation?.accuracy ?? null });
+      if (v.hubVersionKey) notify('success', `Published version ${v.version}`, 'Shared with the organization in Camunda Hub ("Choose element template").');
+      else if (v.hubError) notify('warning', `Published version ${v.version}, but not to Camunda Hub`, v.hubError);
+      else notify('success', `Published version ${v.version}`, v.templateId);
+      setVersionsKey((k) => k + 1);
+      go('versions');
+    } catch (e) { notify('error', 'Cannot publish', e.message); }
+    setPublishing(false);
+  };
 
   return (
-    <Stack gap={5}>
-      <Breadcrumb noTrailingSlash>
-        <BreadcrumbItem href="/" onClick={(e) => { e.preventDefault(); navigate('/'); }}>IDP projects</BreadcrumbItem>
-        <BreadcrumbItem isCurrentPage>{project.name}</BreadcrumbItem>
-      </Breadcrumb>
-      <div className="lh-title">
-        <div>
-          <h1 className="lh-h1">{project.name}</h1>
-          {project.description && <p className="lh-muted">{project.description}</p>}
-          <div className="lh-tags">
-            <Tag type="blue">unstructured extraction</Tag>
-            <Tag type="cool-gray">{project.modelId}</Tag>
-            <Tag type="teal">{ENGINE_LABEL[project.extractorType]}</Tag>
-            <Tag type="magenta">review below {Math.round(project.confidenceThreshold * 100)}%</Tag>
-            <Tag type="purple">{project.fields.length} fields</Tag>
-            <Tag type="green">{documents.filter((d) => d.expected).length} test cases</Tag>
-          </div>
+    <div>
+      <div className="lh-bar">
+        <nav className="lh-pills" aria-label="IDP project sections">
+          {PILLS.map(([key, label]) => (
+            <button key={key} type="button" className={tab === key ? 'on' : ''} aria-current={tab === key ? 'page' : undefined} onClick={() => go(key)}>
+              {label}{key === 'review' && reviewQueue.length > 0 && <span className="lh-count">{reviewQueue.length}</span>}
+            </button>
+          ))}
+        </nav>
+        <div className="lh-bar-right">
+          <Button kind={tab === 'versions' ? 'secondary' : 'ghost'} onClick={() => go('versions')}>Versions</Button>
+          <Button disabled={publishing || project.fields.length === 0} onClick={publish}>{publishing ? 'Publishing...' : 'Publish'}</Button>
+          <OverflowMenu aria-label="More" iconDescription="More" flipped size="md">
+            <OverflowMenuItem itemText="Settings" onClick={() => go('settings')} />
+          </OverflowMenu>
         </div>
       </div>
-      <Tabs selectedIndex={index} onChange={({ selectedIndex }) => navigate(`/projects/${id}/${TABS[selectedIndex]}`)}>
-        <TabList aria-label="IDP project sections" contained>
-          <Tab>Upload documents</Tab><Tab>Extract data</Tab><Tab>Validate extraction</Tab>
-          <Tab>Review{reviewQueue.length > 0 && <Tag size="sm" type="magenta" className="lh-tab-count">{reviewQueue.length}</Tag>}</Tab>
-          <Tab>Publish &amp; use</Tab><Tab>Runs</Tab><Tab>Settings</Tab>
-        </TabList>
-        <TabPanels>
-          <TabPanel>{index === 0 && <Documents {...ctx} />}</TabPanel>
-          <TabPanel>{index === 1 && <Extract {...ctx} />}</TabPanel>
-          <TabPanel>{index === 2 && <Validate {...ctx} />}</TabPanel>
-          <TabPanel>{index === 3 && <Review {...ctx} />}</TabPanel>
-          <TabPanel>{index === 4 && <Publish {...ctx} />}</TabPanel>
-          <TabPanel>{index === 5 && <Runs {...ctx} />}</TabPanel>
-          <TabPanel>{index === 6 && <Settings {...ctx} />}</TabPanel>
-        </TabPanels>
-      </Tabs>
-    </Stack>
+      {tab === 'documents' && <Documents {...ctx} />}
+      {tab === 'extract' && <Extract {...ctx} />}
+      {tab === 'validate' && <Validate {...ctx} />}
+      {tab === 'review' && <Review {...ctx} />}
+      {tab === 'runs' && <Runs {...ctx} />}
+      {tab === 'versions' && <Publish key={versionsKey} {...ctx} />}
+      {tab === 'settings' && <Settings {...ctx} />}
+    </div>
   );
 }
 
-function Documents({ project, documents, reload }) {
+/** Camunda Hub's Upload documents tab: search, an Upload documents button, the documents with Extract and delete on hover. */
+function Documents({ project, documents, reload, go }) {
   const { notify } = useApp();
   const [busy, setBusy] = useState(false);
+  const [q, setQ] = useState('');
+  const input = useRef(null);
   const upload = async (files) => {
     setBusy(true);
     for (const f of files) {
-      try { await api.upload(`/projects/${project.id}/documents`, f); notify('success', 'Uploaded', f.name); }
+      try { await api.upload(`/projects/${project.id}/documents`, f); }
       catch (e) { notify('error', `Cannot upload ${f.name}`, e.message); }
     }
     setBusy(false);
     reload();
   };
   const remove = async (d) => {
+    if (!window.confirm(`Delete ${d.fileName}${d.expected ? ' and its test case' : ''}?`)) return;
     try { await api.del(`/documents/${d.id}`); reload(); } catch (e) { notify('error', 'Cannot delete', e.message); }
   };
+  const shown = documents.filter((d) => d.fileName.toLowerCase().includes(q.toLowerCase()));
   return (
-    <Stack gap={6}>
-      <FileUploaderDropContainer labelText="Drag PDF or image files here, or click to upload (max 10 MB each)"
-        accept={['.pdf', '.png', '.jpg', '.jpeg']} multiple disabled={busy}
-        onAddFiles={(e, { addedFiles }) => upload(addedFiles)} />
-      {busy && <InlineLoading description="Uploading..." />}
-      <TableContainer title="Documents" description="Sample documents to design and validate the extraction.">
-        <Table size="md">
-          <TableHead><TableRow>
-            <TableHeader>Document name</TableHeader><TableHeader>Type</TableHeader><TableHeader>Size</TableHeader>
-            <TableHeader>Test case</TableHeader><TableHeader>Uploaded</TableHeader><TableHeader />
-          </TableRow></TableHead>
+    <div>
+      <div className="lh-toolbar">
+        <Search id="doc-search" size="lg" className="lh-search" labelText="Search document" placeholder="Search document" value={q}
+          onChange={(e) => setQ(e.target.value)} />
+        <div className="lh-actions">
+          {busy && <InlineLoading description="Uploading..." />}
+          <input ref={input} type="file" accept=".pdf,.png,.jpg,.jpeg" multiple hidden
+            onChange={(e) => { upload([...e.target.files]); e.target.value = ''; }} />
+          <Button kind="tertiary" disabled={busy} onClick={() => input.current.click()}>Upload documents</Button>
+        </div>
+      </div>
+      <TableContainer>
+        <Table size="lg">
+          <TableHead><TableRow><TableHeader>Document name</TableHeader><TableHeader /></TableRow></TableHead>
           <TableBody>
-            {documents.length === 0 && <TableRow><TableCell colSpan={6}>No documents yet.</TableCell></TableRow>}
-            {documents.map((d) => (
+            {shown.length === 0 && <TableRow><TableCell colSpan={2}>{q ? 'No document matches.' : 'No documents yet. Upload PDF or image files (max 10 MB each).'}</TableCell></TableRow>}
+            {shown.map((d) => (
               <TableRow key={d.id}>
-                <TableCell><span className="lh-name">{d.contentType.startsWith('image/') ? <Image /> : <DocumentPdf />} {d.fileName}</span></TableCell>
-                <TableCell>{d.contentType}</TableCell>
-                <TableCell>{(d.sizeBytes / 1024).toFixed(1)} KB</TableCell>
-                <TableCell>{d.expected ? <Tag type="green" size="sm">expected values saved</Tag> : <Tag type="cool-gray" size="sm">none</Tag>}</TableCell>
-                <TableCell>{new Date(d.uploadedAt).toLocaleString()} by {d.uploadedBy}</TableCell>
-                <TableCell><Button kind="ghost" size="sm" hasIconOnly iconDescription="Delete" renderIcon={TrashCan} onClick={() => remove(d)} /></TableCell>
+                <TableCell>{d.fileName}{d.expected && <span className="lh-badge" title="Expected values saved">test case</span>}</TableCell>
+                <TableCell>
+                  <div className="lh-row-actions">
+                    <Button kind="ghost" size="sm" renderIcon={View} onClick={() => go('extract', `?doc=${d.id}`)}>Extract</Button>
+                    <Button kind="ghost" size="sm" hasIconOnly iconDescription="Delete" tooltipPosition="left" renderIcon={TrashCan} onClick={() => remove(d)} />
+                  </div>
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
       </TableContainer>
-    </Stack>
+    </div>
   );
 }
 
@@ -143,6 +163,7 @@ function Settings({ project, setProject }) {
   };
   return (
     <Stack gap={6} className="lh-narrow">
+      <h2 className="lh-h2">Settings</h2>
       <TextInput id="s-name" labelText="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
       <TextArea id="s-desc" labelText="Description" rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
       <Select id="s-model" labelText="Extraction model" value={form.modelId} onChange={(e) => setForm({ ...form, modelId: e.target.value })}>
