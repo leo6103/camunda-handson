@@ -22,6 +22,18 @@ This page sums up how I approached the system, the small improvements I tried, a
 live: [the prototype](https://camunda-leo-idp-hub.leo6103.com), [its dashboard](https://camunda-grafana.leo6103.com),
 [the source](https://github.com/leo6103/camunda-handson).
 
+## Try it yourself
+
+Log in with **`guest` / `guest`**. The account is read-only: you can open every screen, but not change, extract or
+publish anything.
+
+| What | Where |
+|---|---|
+| Leo IDP Hub, the prototype | [camunda-leo-idp-hub.leo6103.com](https://camunda-leo-idp-hub.leo6103.com) |
+| Camunda Hub (workspace *Order Operations*) | [camunda-hub.leo6103.com](https://camunda-hub.leo6103.com) |
+| Operate and Tasklist | [Operate](https://camunda.leo6103.com/operate), [Tasklist](https://camunda.leo6103.com/tasklist) |
+| Runtime dashboard (no login) | [camunda-grafana.leo6103.com](https://camunda-grafana.leo6103.com) |
+
 ## Camunda 8 in one picture
 
 Three groups of containers: **Core** runs processes, **Connectors** do the work that leaves the engine, **Hub** is

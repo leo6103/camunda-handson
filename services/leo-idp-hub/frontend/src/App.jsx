@@ -73,6 +73,11 @@ export default function App({ keycloak }) {
     <Ctx.Provider value={{ me, notify, setCrumb }}>
       <TopBar keycloak={keycloak} crumb={crumb} />
       <main className="lh-content">
+        {me?.readOnly && (
+          <div className="lh-guest">
+            Read-only guest account: you can look around every screen. Changes, extractions and publishing are off.
+          </div>
+        )}
         <Boundary>
           <Routes>
             <Route path="/" element={<Projects />} />

@@ -199,3 +199,4 @@ tr:hover .lh-row-actions, tr:focus-within .lh-row-actions { opacity: 1; }
 .cds--toggle__button:focus + .cds--toggle__label .cds--toggle__switch::after,
 .cds--toggle:not(.cds--toggle--disabled):active .cds--toggle__switch::after { outline: none; }
 .cds--toggle__button:focus-visible + .cds--toggle__label .cds--toggle__switch::after { outline: 2px solid $text; outline-offset: 1px; }
+.lh-guest { margin: 0 0 1rem; padding: .6rem .9rem; border: 1px solid #fde68a; background: #fffbeb; color: #92400e; border-radius: .5rem; font-size: 13px; }

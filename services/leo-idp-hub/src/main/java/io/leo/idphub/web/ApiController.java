@@ -59,7 +59,8 @@ public class ApiController {
   @GetMapping("/me")
   public Map<String, Object> me(@AuthenticationPrincipal Jwt jwt) {
     return Map.of("username", user(jwt), "name", String.valueOf(jwt.getClaimAsString("name")),
-        "models", props.idp().models(), "extractors", props.idp().extractors());
+        "models", props.idp().models(), "extractors", props.idp().extractors(),
+        "readOnly", io.leo.idphub.config.ReadOnly.of(jwt));
   }
 
   // ---- projects ------------------------------------------------------------------------------

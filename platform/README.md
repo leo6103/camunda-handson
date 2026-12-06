@@ -132,3 +132,8 @@ the old rules after rsync (new inode).
 visit log to `backups/<UTC time>/` on this machine (gitignored: password hashes and client secrets). Restore commands
 are at the top of the script. The leo-idp-hub demo can also be rebuilt from the repo with
 `node processes/invoice-intake/seed.mjs --reset`.
+
+## Public guest account
+
+`guest` / `guest`, written on camunda-docs.leo6103.com. Read-only everywhere; `scripts/guest-account.sh` creates or
+repairs it (Keycloak user and roles, orchestration role `guest-viewer`, Camunda Hub workspace viewer).

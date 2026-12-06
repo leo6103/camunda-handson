@@ -3,7 +3,10 @@ package io.leo.idphub.config;
 import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2Error;
@@ -29,8 +32,16 @@ public class SecurityConfig {
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(a -> a
             .requestMatchers("/api/public/**", "/actuator/health/**", "/actuator/health", "/actuator/prometheus").permitAll()
-            .requestMatchers("/api/**").authenticated()
+            .requestMatchers(HttpMethod.GET, "/api/**").authenticated()
+            // anything that changes data or runs a model: not for a read-only account
+            .requestMatchers("/api/**").access((auth, ctx) -> new AuthorizationDecision(
+                auth.get() instanceof JwtAuthenticationToken t && !ReadOnly.of(t.getToken())))
             .anyRequest().permitAll())
+        .exceptionHandling(e -> e.accessDeniedHandler((req, res, ex) -> {
+          res.setStatus(403);
+          res.setContentType("application/json");
+          res.getWriter().write("{\"status\":403,\"message\":\"" + ReadOnly.MESSAGE + "\"}");
+        }))
         .oauth2ResourceServer(o -> o.jwt(j -> {}));
     return http.build();
   }

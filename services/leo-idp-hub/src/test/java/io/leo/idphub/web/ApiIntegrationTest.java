@@ -594,4 +594,20 @@ class ApiIntegrationTest {
     mvc.perform(get("/api/projects/" + pid + "/review").with(demo)).andExpect(jsonPath("$", hasSize(0)));
     mvc.perform(get("/api/projects/" + pid + "/documents").with(demo)).andExpect(jsonPath("$[0].expected.invoiceNumber").value("INV-1001"));
   }
+
+  @Test
+  void aReadOnlyGuestCanLookButNotChangeOrRun() throws Exception {
+    String pid = project("Guest view");
+    JwtRequestPostProcessor guest = jwt().jwt(j -> j.claim("preferred_username", "guest").claim("azp", "leo-idp-hub")
+        .claim("realm_access", Map.of("roles", java.util.List.of("leo-idp-hub-readonly", "offline_access"))));
+    mvc.perform(get("/api/me").with(guest)).andExpect(jsonPath("$.readOnly").value(true));
+    mvc.perform(get("/api/me").with(demo)).andExpect(jsonPath("$.readOnly").value(false));
+    mvc.perform(get("/api/projects/" + pid).with(guest)).andExpect(status().isOk());
+    mvc.perform(get("/api/projects/" + pid + "/review").with(guest)).andExpect(status().isOk());
+    mvc.perform(post("/api/projects").with(guest).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"x\"}"))
+        .andExpect(status().isForbidden()).andExpect(jsonPath("$.message", containsString("read-only")));
+    mvc.perform(post("/api/projects/" + pid + "/validate").with(guest)).andExpect(status().isForbidden());
+    mvc.perform(delete("/api/projects/" + pid).with(guest)).andExpect(status().isForbidden());
+    mvc.perform(get("/api/projects/" + pid).with(demo)).andExpect(status().isOk()); // still there
+  }
 }
