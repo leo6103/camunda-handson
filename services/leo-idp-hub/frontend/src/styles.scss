@@ -180,3 +180,8 @@ tr:hover .lh-row-actions, tr:focus-within .lh-row-actions { opacity: 1; }
 .cds--overflow-menu-options__btn { font-size: 14px; }
 .cds--checkbox-label-text { font-size: 14px; }
 .cds--toggle__label-text { font-size: 14px; color: $text; }
+
+/* Hub's Publish menu: black button with a chevron, menu under its right edge */
+.cds--menu-button__trigger.cds--btn--primary { padding-inline: .9rem .7rem; }
+.cds--menu { border-radius: .5rem; box-shadow: 0 4px 16px rgba(0, 0, 0, .12); }
+.cds--menu-item__label { font-size: 14px; }

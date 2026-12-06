@@ -101,6 +101,12 @@ fields without rules produce the same JSON as before, so an older connector keep
   each is kept; the individual runs stay in Runs.
 
 ## Publishing into Camunda Hub (automatic)
+*Publish* is a menu like Hub's: **Publish to workspace** creates a Hub version of the file that is not shared
+(`organizationPublic: false`, stored as `hub_scope = WORKSPACE`), **Publish to organization** shares it (shared
+resources, listed in "Choose element template" for everyone). `POST /api/projects/{id}/versions {scope}`; without a
+scope it is ORGANIZATION, as before. Hub's public API has only that one flag, so "workspace" here means the version
+lives in the Hub project below and is not shared further.
+
 Publishing a version here also creates/updates the element-template file `<project>.json` in the Hub project **Leo IDP Hub**
 (created on first use, in the first workspace) and creates a Hub *version* shared organization-wide, which is what lists
 a template in Hub's "Choose element template". Nobody downloads, uploads or clicks Publish in Hub. If Hub is down the

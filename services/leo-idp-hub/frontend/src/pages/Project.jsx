@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   Stack, Button, TextInput, TextArea, Select, SelectItem, Table, TableHead, TableRow, TableHeader, TableBody, TableCell,
-  TableContainer, InlineLoading, Search, OverflowMenu, OverflowMenuItem,
+  TableContainer, InlineLoading, Search, OverflowMenu, OverflowMenuItem, MenuButton, MenuItem,
 } from '@carbon/react';
 import { TrashCan, View } from '@carbon/icons-react';
 import { api } from '../api.js';
@@ -51,12 +51,16 @@ export default function ProjectPage() {
   const go = (t, query = '') => navigate(`/projects/${id}/${t}${query}`);
   const ctx = { project, setProject, documents, reload: load, validation, setValidation, comparison, setComparison, reviewQueue, reloadReview: load, go };
 
-  /** Publish freezes the project as a template version; the hub then puts it into Camunda Hub for the whole organization. */
-  const publish = async () => {
+  /**
+   * Hub's Publish menu. Both freeze the project as a template version and put it into Camunda Hub: to the workspace
+   * (a version of the file in the Hub project) or to the organization (shared resources, "Choose element template").
+   */
+  const publish = async (scope) => {
     setPublishing(true);
     try {
-      const v = await api.post(`/projects/${project.id}/versions`, { accuracy: validation?.accuracy ?? null });
-      if (v.hubVersionKey) notify('success', `Published version ${v.version}`, 'Shared with the organization in Camunda Hub ("Choose element template").');
+      const v = await api.post(`/projects/${project.id}/versions`, { accuracy: validation?.accuracy ?? null, scope });
+      if (v.hubVersionKey) notify('success', `Published version ${v.version} to ${scope === 'WORKSPACE' ? 'the workspace' : 'the organization'}`,
+        scope === 'WORKSPACE' ? 'A version of the template in the Camunda Hub project.' : 'Shared resources in Camunda Hub: listed in "Choose element template".');
       else if (v.hubError) notify('warning', `Published version ${v.version}, but not to Camunda Hub`, v.hubError);
       else notify('success', `Published version ${v.version}`, v.templateId);
       setVersionsKey((k) => k + 1);
@@ -77,7 +81,11 @@ export default function ProjectPage() {
         </nav>
         <div className="lh-bar-right">
           <Button kind={tab === 'versions' ? 'secondary' : 'ghost'} onClick={() => go('versions')}>Versions</Button>
-          <Button disabled={publishing || project.fields.length === 0} onClick={publish}>{publishing ? 'Publishing...' : 'Publish'}</Button>
+          <MenuButton label={publishing ? 'Publishing...' : 'Publish'} kind="primary" size="md" menuAlignment="bottom-end"
+            disabled={publishing || project.fields.length === 0}>
+            <MenuItem label="Publish to workspace" onClick={() => publish('WORKSPACE')} />
+            <MenuItem label="Publish to organization" onClick={() => publish('ORGANIZATION')} />
+          </MenuButton>
           <OverflowMenu aria-label="More" iconDescription="More" flipped size="md">
             <OverflowMenuItem itemText="Settings" onClick={() => go('settings')} />
           </OverflowMenu>

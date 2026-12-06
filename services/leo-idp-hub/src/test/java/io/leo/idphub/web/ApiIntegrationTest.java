@@ -150,7 +150,17 @@ class ApiIntegrationTest {
     when(hub.file("hf-1")).thenReturn(null);
     when(hub.createFile(eq("hp-1"), anyString(), anyString())).thenReturn(json.readTree("{\"fileKey\":\"hf-2\"}"));
     when(hub.createVersion(eq("hf-2"), eq("v3"), anyString(), eq(true))).thenReturn(json.readTree("{\"versionKey\":\"hv-3\"}"));
-    mvc.perform(post("/api/projects/" + pid + "/versions").with(demo)).andExpect(jsonPath("$.hubVersionKey").value("hv-3"));
+    mvc.perform(post("/api/projects/" + pid + "/versions").with(demo)).andExpect(jsonPath("$.hubVersionKey").value("hv-3"))
+        .andExpect(jsonPath("$.hubScope").value("ORGANIZATION"));
+
+    // "Publish to workspace": a version of the Hub file that is not shared with the organization
+    when(hub.file("hf-2")).thenReturn(json.readTree("{\"fileKey\":\"hf-2\",\"revision\":2}"));
+    when(hub.createVersion(eq("hf-2"), eq("v4"), anyString(), eq(false))).thenReturn(json.readTree("{\"versionKey\":\"hv-4\"}"));
+    mvc.perform(post("/api/projects/" + pid + "/versions").with(demo).contentType(MediaType.APPLICATION_JSON).content("{\"scope\":\"workspace\"}"))
+        .andExpect(jsonPath("$.hubVersionKey").value("hv-4")).andExpect(jsonPath("$.hubScope").value("WORKSPACE"));
+    verify(hub).createVersion(eq("hf-2"), eq("v4"), anyString(), eq(false));
+    mvc.perform(post("/api/projects/" + pid + "/versions").with(demo).contentType(MediaType.APPLICATION_JSON).content("{\"scope\":\"everyone\"}"))
+        .andExpect(status().isBadRequest());
   }
 
   @Test

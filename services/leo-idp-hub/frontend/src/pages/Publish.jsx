@@ -62,7 +62,7 @@ export default function Publish({ project }) {
         {hub && (hub.enabled
           ? <p className="lh-muted">{hub.error
             ? <>Camunda Hub is unreachable: {hub.error}</>
-            : <>Publish creates a version of the element template ({project.fields.length} fields, {project.modelId}) and shares it with the organization in Camunda Hub (project <b>{hub.project}</b>), where it shows in <i>Choose element template</i>.</>}</p>
+            : <>Publish creates a version of the element template ({project.fields.length} fields, {project.modelId}) in Camunda Hub, project <b>{hub.project}</b>. <i>Publish to workspace</i> keeps it a version of that file; <i>Publish to organization</i> also shares it, so it shows in <i>Choose element template</i> for everyone.</>}</p>
           : <p className="lh-muted">Camunda Hub sync is off (no <code>CAMUNDA_HUB_CLIENT_SECRET</code>): download the JSON and upload it in Hub.</p>)}
       </div>
 
@@ -70,10 +70,10 @@ export default function Publish({ project }) {
         <Table size="md">
           <TableHead><TableRow>
             <TableHeader>Version</TableHeader><TableHeader>Template id</TableHeader><TableHeader>Model</TableHeader>
-            <TableHeader>Accuracy at publish</TableHeader><TableHeader>Published</TableHeader><TableHeader>Camunda Hub</TableHeader><TableHeader />
+            <TableHeader>Accuracy at publish</TableHeader><TableHeader>Published</TableHeader><TableHeader>Published to</TableHeader><TableHeader>Camunda Hub</TableHeader><TableHeader />
           </TableRow></TableHead>
           <TableBody>
-            {versions.length === 0 && <TableRow><TableCell colSpan={7}>Nothing published yet.</TableCell></TableRow>}
+            {versions.length === 0 && <TableRow><TableCell colSpan={8}>Nothing published yet.</TableCell></TableRow>}
             {versions.map((v) => (
               <TableRow key={v.id}>
                 <TableCell><Tag type="blue" size="sm">v{v.version}</Tag></TableCell>
@@ -81,6 +81,7 @@ export default function Publish({ project }) {
                 <TableCell>{v.modelId} · {v.extractorType}</TableCell>
                 <TableCell>{v.accuracy == null ? '—' : `${Math.round(v.accuracy * 1000) / 10}%`}</TableCell>
                 <TableCell>{new Date(v.publishedAt).toLocaleString()} by {v.publishedBy}</TableCell>
+                <TableCell>{v.hubScope === 'WORKSPACE' ? 'Workspace' : 'Organization'}</TableCell>
                 <TableCell>
                   {v.hubVersionKey && <Tag type="green" size="sm" title={`Hub version ${v.hubVersionKey}, ${v.hubSyncedAt}`}>in Hub</Tag>}
                   {!v.hubVersionKey && v.hubError && <Tag type="red" size="sm" title={v.hubError}>failed</Tag>}

@@ -206,7 +206,10 @@ public class ApiController {
   @PostMapping("/projects/{id}/versions")
   @ResponseStatus(HttpStatus.CREATED)
   public VersionDto publish(@PathVariable UUID id, @RequestBody(required = false) PublishRequest req, @AuthenticationPrincipal Jwt jwt) {
-    TemplateVersion tv = idp.publish(id, req == null ? null : req.accuracy(), user(jwt));
+    String scope = req == null || req.scope() == null ? "ORGANIZATION" : req.scope().toUpperCase(java.util.Locale.ROOT);
+    if (!scope.equals("WORKSPACE") && !scope.equals("ORGANIZATION"))
+      throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST, "scope must be WORKSPACE or ORGANIZATION");
+    TemplateVersion tv = idp.publish(id, req == null ? null : req.accuracy(), scope, user(jwt));
     // Straight into Camunda Hub when configured; a Hub outage never undoes the publish (the error is kept on the version).
     return VersionDto.of(hubSync.autoSync() ? hubSync.autoSync(tv.id) : tv);
   }

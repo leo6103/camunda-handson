@@ -17,6 +17,8 @@ public class TemplateVersion {
   public Double accuracy;
   @Column(name = "published_by") public String publishedBy;
   @Column(name = "published_at") public Instant publishedAt = Instant.now();
+  /** WORKSPACE or ORGANIZATION: how the version is published in Camunda Hub (see V6). */
+  @Column(name = "hub_scope") public String hubScope = "ORGANIZATION";
   @Column(name = "hub_version_key") public String hubVersionKey;
   @Column(name = "hub_synced_at") public Instant hubSyncedAt;
   @Column(name = "hub_error") public String hubError;

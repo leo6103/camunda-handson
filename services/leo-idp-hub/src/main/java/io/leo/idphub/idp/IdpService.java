@@ -450,7 +450,7 @@ public class IdpService {
   // ---- publish & processes -------------------------------------------------------------------
 
   @Transactional
-  public TemplateVersion publish(UUID projectId, Double accuracy, String user) {
+  public TemplateVersion publish(UUID projectId, Double accuracy, String hubScope, String user) {
     Project p = project(projectId);
     if (p.fields.isEmpty()) throw bad("add at least one field first");
     int next = templates.findFirstByProjectIdOrderByVersionDesc(projectId).map(t -> t.version + 1).orElse(1);
@@ -463,6 +463,7 @@ public class IdpService {
     tv.extractorType = p.extractorType;
     tv.accuracy = accuracy;
     tv.publishedBy = user;
+    tv.hubScope = hubScope == null ? "ORGANIZATION" : hubScope;
     return templates.save(tv);
   }
 

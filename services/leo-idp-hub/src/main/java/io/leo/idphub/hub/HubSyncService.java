@@ -79,7 +79,7 @@ public class HubSyncService {
       Project p = projects.findById(tv.projectId).orElseThrow();
       String fileKey = upsertFile(p, tv);
       JsonNode v = hub.createVersion(fileKey, "v" + tv.version,
-          "Published from Leo IDP Hub (" + tv.modelId + ", " + tv.extractorType + ")", true);
+          "Published from Leo IDP Hub (" + tv.modelId + ", " + tv.extractorType + ")", !"WORKSPACE".equals(tv.hubScope));
       tv.hubVersionKey = v.path("versionKey").asText();
       tv.hubSyncedAt = Instant.now();
       tv.hubError = null;
