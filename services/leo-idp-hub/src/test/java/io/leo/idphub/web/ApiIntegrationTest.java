@@ -503,13 +503,14 @@ class ApiIntegrationTest {
         {"items":[
           {"name":"extractedData","value":"{\\"fullName\\":\\"Leo\\"}"},
           {"name":"extractionDetails","value":"{\\"fullName\\":{\\"page\\":1,\\"quote\\":\\"q\\",\\"grounded\\":false,\\"confidence\\":0.99}}"},
-          {"name":"extractionMetadata","value":"{\\"tokenUsage\\":42}"},
+          {"name":"extractionMetadata","value":"{\\"tokenUsage\\":42,\\"latencyMs\\":1234}"},
           {"name":"extractionLowConfidenceFields","value":"[\\"fullName\\"]"}]}"""));
     JsonNode queue = body(mvc.perform(get("/api/projects/" + pid + "/review").with(demo)).andExpect(jsonPath("$", hasSize(1))));
     JsonNode run = queue.get(0);
     assertThat(run.path("kind").asText()).isEqualTo("PROCESS");
     assertThat(run.path("processInstanceKey").asText()).isEqualTo("2251799813555");
     assertThat(run.path("totalTokens").asInt()).isEqualTo(42);
+    assertThat(run.path("latencyMs").asLong()).isEqualTo(1234); // the connector's measure, not the time until the hub looked
     assertThat(run.path("normalized").path("data").path("fullName").asText()).isEqualTo("Leo");
     assertThat(run.path("normalized").path("validation").path("fullName").path("reasons").get(0).asText()).isEqualTo("QUOTE_NOT_FOUND");
     mvc.perform(get("/api/documents/" + run.path("documentId").asText() + "/content").with(demo)).andExpect(status().isOk());

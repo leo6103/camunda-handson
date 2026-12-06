@@ -611,7 +611,10 @@ public class IdpService {
           run.normalizedJson = out.toString();
           if (details.isObject()) run.detailsJson = details.toString();
           if (vars.path("extractionMetadata").path("tokenUsage").isNumber()) run.totalTokens = vars.get("extractionMetadata").get("tokenUsage").asInt();
-          run.latencyMs = System.currentTimeMillis() - run.startedAt.toEpochMilli();
+          // the connector's own measure of the extraction: the wall clock since the start would also count the
+          // time until somebody read the result here
+          JsonNode took = vars.path("extractionMetadata").path("latencyMs");
+          run.latencyMs = took.isNumber() ? took.asLong() : null;
           runs.save(run);
         } else if (vars.has("extractionError") || (!"ACTIVE".equals(state) && !"UNKNOWN".equals(state))) {
           run.status = "FAILED";
