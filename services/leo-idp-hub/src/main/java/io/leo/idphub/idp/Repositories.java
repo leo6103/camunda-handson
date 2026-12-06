@@ -14,6 +14,10 @@ public final class Repositories {
 
   public interface Documents extends JpaRepository<StoredDocument, UUID> {
     List<StoredDocument> findByProjectIdAndSourceOrderByUploadedAtAsc(UUID projectId, String source);
+
+    /** id -> file name, without loading the files' bytes. */
+    @org.springframework.data.jpa.repository.Query("select d.id, d.fileName from StoredDocument d where d.id in ?1")
+    List<Object[]> fileNames(java.util.Collection<UUID> ids);
   }
 
   public interface TestCases extends JpaRepository<TestCase, UUID> {}

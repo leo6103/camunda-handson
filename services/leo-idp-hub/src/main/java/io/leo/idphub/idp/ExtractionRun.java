@@ -20,6 +20,8 @@ public class ExtractionRun {
   /** EXTRACT (a person extracting in the hub), VALIDATE (test-case run), COMPARE (model comparison) or PROCESS (an instance of a generated process; status RUNNING until its result is read). EXTRACT and PROCESS runs enter the review queue. */
   public String kind = "EXTRACT";
   public String error;
+  /** The connector's error code when the run failed (PDF_UNREADABLE, NO_TEXT_LAYER, ...). */
+  @Column(name = "error_code") public String errorCode;
   @Column(name = "total_tokens") public Integer totalTokens;
   @Column(name = "latency_ms") public Long latencyMs;
   /** The generated process this run belongs to (kind PROCESS). */

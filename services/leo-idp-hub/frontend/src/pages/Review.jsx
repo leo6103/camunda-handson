@@ -3,7 +3,7 @@ import {
   Grid, Column, Stack, Button, TextInput, Select, SelectItem, Tag, InlineNotification,
 } from '@carbon/react';
 import { Checkmark, Save } from '@carbon/icons-react';
-import { api } from '../api.js';
+import { api, download } from '../api.js';
 import { useApp } from '../App.jsx';
 import { Evidence, show } from './Extract.jsx';
 
@@ -12,6 +12,27 @@ import { Evidence, show } from './Extract.jsx';
  * rules, required but empty). A person fixes the values next to the document; the values they settle on can
  * become the document's test case in one click. Not in Camunda Hub.
  */
+/**
+ * What each connector error means for the reviewer: a label for the list, what happened, what to do, and whether the
+ * file can be shown at all (a damaged PDF cannot, anywhere).
+ */
+const FAILURES = {
+  PDF_UNREADABLE: { label: 'damaged file, cannot be opened', title: 'The file is damaged',
+    hint: 'It cannot be opened, here or anywhere else, so there is nothing to read. Ask the sender for a new copy, then mark it as reviewed with the values left blank.', viewable: false },
+  NO_TEXT_LAYER: { label: 'scan, read it by eye', title: 'A scan, no text to read',
+    hint: 'Fast extract reads the text of a PDF and this one is only an image. It shows on the right: type the values. To read scans automatically, switch the template to the Multimodal engine.', viewable: true },
+  UNSUPPORTED_DOCUMENT: { label: 'image, read it by eye', title: 'An image, not a PDF',
+    hint: 'Fast extract reads PDFs only. The image shows on the right: type the values, or switch the template to the Multimodal engine.', viewable: true },
+  OPENAI_ERROR: { label: 'model error, document is fine', title: 'The model did not answer',
+    hint: 'Nothing is wrong with the document (on the right). Type the values, or extract it again once the model works.', viewable: true },
+  OPENAI_UNREACHABLE: { label: 'model unreachable, document is fine', title: 'The model could not be reached',
+    hint: 'Nothing is wrong with the document (on the right). Type the values, or extract it again later.', viewable: true },
+  MODEL_ANSWER_INVALID: { label: 'unusable answer, document is fine', title: 'The model gave an unusable answer',
+    hint: 'Nothing is wrong with the document (on the right). Type the values, or extract it again.', viewable: true },
+};
+const failureOf = (r) => FAILURES[r?.errorCode] ?? { label: 'extraction failed', title: 'The extraction failed',
+  hint: 'Read the document on the right and type the values; blank means the document has none.', viewable: true };
+
 export default function Review({ project, documents, reload, reviewQueue, reloadReview }) {
   const { notify } = useApp();
   const [runId, setRunId] = useState('');
@@ -21,6 +42,9 @@ export default function Review({ project, documents, reload, reviewQueue, reload
   const run = reviewQueue.find((r) => r.id === runId) ?? reviewQueue[0];
   const doc = documents.find((d) => d.id === run?.documentId);
   const flaggedCount = (r) => Object.values(r.normalized?.validation ?? {}).filter((v) => v.status === 'REVIEW').length;
+  const failed = run?.status === 'FAILED';
+  const reason = (r) => (r.status === 'FAILED' ? failureOf(r).label : `${flaggedCount(r)} to check`);
+  const failure = failed ? failureOf(run) : null;
 
   useEffect(() => {
     if (!run) { setValues({}); return; }
@@ -33,16 +57,17 @@ export default function Review({ project, documents, reload, reviewQueue, reload
     let url;
     setPreview(null);
     if (!run) return undefined;
-    api.blob(`/documents/${run.documentId}/content`).then((b) => { url = URL.createObjectURL(b); setPreview(url); })
+    api.blob(`/documents/${run.documentId}/content`).then((b) => { url = URL.createObjectURL(b); setPreview({ url, type: b.type }); })
       .catch((e) => notify('error', 'Cannot load document', e.message));
     return () => url && URL.revokeObjectURL(url);
   }, [run?.documentId]);
+  const fileName = run?.documentName ?? doc?.fileName ?? '';
 
   const decide = async (saveAsTestCase) => {
     setBusy(true);
     try {
       await api.post(`/runs/${run.id}/review`, { values, saveAsTestCase });
-      notify('success', saveAsTestCase ? 'Saved as test case' : 'Marked as reviewed', doc?.fileName);
+      notify('success', saveAsTestCase ? 'Saved as test case' : 'Marked as reviewed', fileName);
       setRunId('');
       await Promise.all([reloadReview(), reload()]);
     } catch (e) { notify('error', 'Cannot save the review', e.message); }
@@ -56,7 +81,7 @@ export default function Review({ project, documents, reload, reviewQueue, reload
           <h3 className="lh-h3">Nothing to review</h3>
           <p className="lh-muted">
             An extraction lands here when a value needs a person: the model was less than {Math.round(project.confidenceThreshold * 100)}% sure, its quote
-            is not in the document, the value breaks the field's pattern or allowed values, or a required field is empty. Extract a document in
+            is not in the document, the value breaks the field's pattern or allowed values, a required field is empty, or the extraction failed (unreadable file, a scan for the text engine, a model error). Extract a document in
             "Extract data" to fill the queue.
           </p>
         </Stack>
@@ -78,12 +103,16 @@ export default function Review({ project, documents, reload, reviewQueue, reload
             <Select id="rv-run" labelText="Document" value={run.id} onChange={(e) => setRunId(e.target.value)}>
               {reviewQueue.map((r) => (
                 <SelectItem key={r.id} value={r.id}
-                  text={`${documents.find((d) => d.id === r.documentId)?.fileName ?? r.documentId}  (${flaggedCount(r)} to check)`} />
+                  text={`${r.documentName ?? documents.find((d) => d.id === r.documentId)?.fileName ?? r.documentId}  (${reason(r)})`} />
               ))}
             </Select>
+            {failed && (
+              <InlineNotification kind="error" lowContrast hideCloseButton title={failure.title}
+                subtitle={`${failure.hint} (${run.errorCode ?? 'error'}: ${run.error ?? 'no result from the connector'})`} />
+            )}
             {project.fields.map((f) => {
               const verdict = run.normalized?.validation?.[f.name];
-              const flagged = verdict?.status === 'REVIEW';
+              const flagged = failed || verdict?.status === 'REVIEW';
               const options = f.allowedValues ?? [];
               return (
                 <div key={f.name} className={`lh-field${flagged ? ' lh-flagged' : ''}`}>
@@ -115,9 +144,15 @@ export default function Review({ project, documents, reload, reviewQueue, reload
       </Column>
       <Column lg={8} md={8} sm={4}>
         <section className="lh-card">
-          {preview && doc && (doc.contentType.startsWith('image/')
-            ? <img className="lh-preview" src={preview} alt={doc.fileName} />
-            : <iframe className="lh-preview" src={preview} title={doc.fileName} />)}
+          {failure && !failure.viewable ? (
+            <div className="lh-unviewable">
+              <h3 className="lh-card-title">This file cannot be displayed</h3>
+              <p className="lh-muted">{fileName} is damaged ({run.errorCode}): no viewer can open it. The original bytes are kept, as received.</p>
+              <Button kind="tertiary" size="sm" onClick={() => download(`/documents/${run.documentId}/content`, fileName)}>Download the original</Button>
+            </div>
+          ) : preview && (preview.type.startsWith('image/')
+            ? <img className="lh-preview" src={preview.url} alt={fileName} />
+            : <iframe className="lh-preview" src={preview.url} title={fileName} />)}
         </section>
       </Column>
     </Grid>

@@ -508,6 +508,7 @@ class ApiIntegrationTest {
     JsonNode queue = body(mvc.perform(get("/api/projects/" + pid + "/review").with(demo)).andExpect(jsonPath("$", hasSize(1))));
     JsonNode run = queue.get(0);
     assertThat(run.path("kind").asText()).isEqualTo("PROCESS");
+    assertThat(run.path("documentName").asText()).isEqualTo("scan.pdf"); // not in the sample list, still named
     assertThat(run.path("processInstanceKey").asText()).isEqualTo("2251799813555");
     assertThat(run.path("totalTokens").asInt()).isEqualTo(42);
     assertThat(run.path("latencyMs").asLong()).isEqualTo(1234); // the connector's measure, not the time until the hub looked
@@ -565,5 +566,31 @@ class ApiIntegrationTest {
     assertThat(g.apply("review")).isEqualTo(3.0);
     assertThat(g.apply("extraction_failed")).isEqualTo(1.0);
     assertThat(g.apply("in_flight")).isEqualTo(1.0);
+  }
+
+  @Test
+  void aFailedExtractionWaitsForAPersonWhoTypesTheValues() throws Exception {
+    String pid = project("Failed review");
+    mvc.perform(put("/api/projects/" + pid + "/fields").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"fields\":[{\"name\":\"invoiceNumber\",\"prompt\":\"p\",\"required\":true}]}")).andExpect(status().isOk());
+    String did = document(pid, "scan.pdf");
+    when(camunda.createInstance(eq(TemplateGenerator.TEST_PROCESS_ID), anyMap(), eq(true), anyList())).thenReturn(json.readTree(
+        "{\"processInstanceKey\":\"2251799813000077\",\"variables\":{\"extractionError\":\"The PDF has no text layer (a scan?)\",\"extractionErrorCode\":\"NO_TEXT_LAYER\"}}"));
+    JsonNode run = body(mvc.perform(post("/api/projects/" + pid + "/documents/" + did + "/extract").with(demo)));
+    assertThat(run.path("status").asText()).isEqualTo("FAILED");
+
+    // the failure is in the queue with its reason
+    JsonNode queue = body(mvc.perform(get("/api/projects/" + pid + "/review").with(demo)).andExpect(jsonPath("$", hasSize(1))));
+    assertThat(queue.get(0).path("id").asText()).isEqualTo(run.path("id").asText());
+    assertThat(queue.get(0).path("error").asText()).contains("no text layer");
+    assertThat(queue.get(0).path("documentName").asText()).isEqualTo("scan.pdf");
+    assertThat(queue.get(0).path("errorCode").asText()).isEqualTo("NO_TEXT_LAYER"); // the screen tells a scan from a damaged file
+
+    // the reviewer reads the scan and types the value, which becomes the document's test case
+    mvc.perform(post("/api/runs/" + run.path("id").asText() + "/review").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"values\":{\"invoiceNumber\":\"INV-1001\"},\"saveAsTestCase\":true}")).andExpect(status().isOk())
+        .andExpect(jsonPath("$.corrections.invoiceNumber").value("INV-1001"));
+    mvc.perform(get("/api/projects/" + pid + "/review").with(demo)).andExpect(jsonPath("$", hasSize(0)));
+    mvc.perform(get("/api/projects/" + pid + "/documents").with(demo)).andExpect(jsonPath("$[0].expected.invoiceNumber").value("INV-1001"));
   }
 }

@@ -28,8 +28,8 @@ public final class Dtos {
   public record DocumentDto(UUID id, String fileName, String contentType, long sizeBytes, String uploadedBy,
       Instant uploadedAt, Map<String, Object> expected) {}
 
-  public record RunDto(UUID id, UUID documentId, String modelId, String extractorType, String status, JsonNode raw,
-      JsonNode normalized, JsonNode details, String error, Integer totalTokens, Long latencyMs, String processInstanceKey,
+  public record RunDto(UUID id, UUID documentId, String documentName, String modelId, String extractorType, String status, JsonNode raw,
+      JsonNode normalized, JsonNode details, String error, String errorCode, Integer totalTokens, Long latencyMs, String processInstanceKey,
       String operateUrl, String startedBy, Instant startedAt, String kind, String reviewedBy, Instant reviewedAt, JsonNode corrections) {}
 
   public record VersionDto(UUID id, int version, String templateId, String modelId, String extractorType,

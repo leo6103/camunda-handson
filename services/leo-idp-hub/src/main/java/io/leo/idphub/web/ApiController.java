@@ -144,12 +144,12 @@ public class ApiController {
 
   @PostMapping("/projects/{id}/documents/{documentId}/extract")
   public RunDto extract(@PathVariable UUID id, @PathVariable UUID documentId, @AuthenticationPrincipal Jwt jwt) {
-    return runDto(idp.extract(id, documentId, user(jwt)));
+    return runDto(idp.extract(id, documentId, user(jwt)), null);
   }
 
   @GetMapping("/projects/{id}/runs")
   public List<RunDto> runs(@PathVariable UUID id) {
-    return idp.runs(id).stream().map(this::runDto).toList();
+    return runDtos(idp.runs(id));
   }
 
   @PostMapping("/projects/{id}/validate")
@@ -177,18 +177,24 @@ public class ApiController {
   /** Extractions that a person still has to check (a flagged value, not reviewed yet). */
   @GetMapping("/projects/{id}/review")
   public List<RunDto> reviewQueue(@PathVariable UUID id) {
-    return idp.reviewQueue(id).stream().map(this::runDto).toList();
+    return runDtos(idp.reviewQueue(id));
   }
 
   /** The reviewer's values for one run; with saveAsTestCase they become the document's expected values. */
   @PostMapping("/runs/{id}/review")
   public RunDto review(@PathVariable UUID id, @RequestBody ReviewRequest req, @AuthenticationPrincipal Jwt jwt) {
-    return runDto(idp.review(id, req.values(), req.saveAsTestCase(), user(jwt)));
+    return runDto(idp.review(id, req.values(), req.saveAsTestCase(), user(jwt)), null);
   }
 
-  private RunDto runDto(ExtractionRun r) {
-    return new RunDto(r.id, r.documentId, r.modelId, r.extractorType, r.status, tree(r.rawJson), tree(r.normalizedJson), tree(r.detailsJson),
-        r.error, r.totalTokens, r.latencyMs, r.processInstanceKey,
+  private List<RunDto> runDtos(List<ExtractionRun> list) {
+    Map<UUID, String> names = idp.fileNames(list.stream().map(r -> r.documentId).filter(java.util.Objects::nonNull).distinct().toList());
+    return list.stream().map(r -> runDto(r, names.get(r.documentId))).toList();
+  }
+
+  private RunDto runDto(ExtractionRun r, String documentName) {
+    if (documentName == null && r.documentId != null) documentName = idp.fileNames(List.of(r.documentId)).get(r.documentId);
+    return new RunDto(r.id, r.documentId, documentName, r.modelId, r.extractorType, r.status, tree(r.rawJson), tree(r.normalizedJson), tree(r.detailsJson),
+        r.error, r.errorCode, r.totalTokens, r.latencyMs, r.processInstanceKey,
         r.processInstanceKey == null ? null : camunda.operateUrl(r.processInstanceKey), r.startedBy, r.startedAt,
         r.kind, r.reviewedBy, r.reviewedAt, tree(r.correctionsJson));
   }

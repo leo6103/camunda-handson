@@ -166,6 +166,14 @@ public class IdpService {
     return documents.findByProjectIdAndSourceOrderByUploadedAtAsc(projectId, "SAMPLE");
   }
 
+  /** File names of documents by id, also of the ones sent through a process (not in the sample list). */
+  public Map<UUID, String> fileNames(java.util.Collection<UUID> ids) {
+    Map<UUID, String> out = new java.util.HashMap<>();
+    if (ids.isEmpty()) return out;
+    for (Object[] row : documents.fileNames(ids)) out.put((UUID) row[0], (String) row[1]);
+    return out;
+  }
+
   public StoredDocument document(UUID id) {
     return documents.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "document not found"));
   }
@@ -255,12 +263,13 @@ public class IdpService {
       vars.put("extractorType", p.extractorType);
       vars.put("leoTemplateId", generator.templateId(p)); // the connector labels its metrics with it (source=design)
       JsonNode res = camunda.createInstance(TemplateGenerator.TEST_PROCESS_ID, vars, true,
-          List.of("extractedFields", "fieldDetails", "extractionMetadata", "extractionError"));
+          List.of("extractedFields", "fieldDetails", "extractionMetadata", "extractionError", "extractionErrorCode"));
       run.processInstanceKey = res.path("processInstanceKey").asText(null);
       JsonNode v = res.path("variables");
       if (v.hasNonNull("extractionError") || !v.hasNonNull("extractedFields")) {
         run.status = "FAILED";
         run.error = truncate(v.path("extractionError").asText("no result from the connector"), 2000);
+        run.errorCode = v.hasNonNull("extractionErrorCode") ? v.get("extractionErrorCode").asText() : null;
       } else {
         run.status = "COMPLETED";
         run.rawJson = v.get("extractedFields").toString();
@@ -399,7 +408,8 @@ public class IdpService {
 
   /**
    * What a person still has to look at: for each document the latest extraction made in the hub (not the test-case
-   * and comparison runs), if it finished, has a flagged field and nobody has reviewed it yet.
+   * and comparison runs) that nobody has reviewed yet, if it finished with a flagged field or failed altogether
+   * (unreadable PDF, scan for the text engine, model error): then the reviewer types every value from the document.
    */
   public List<ExtractionRun> reviewQueue(UUID projectId) {
     project(projectId);
@@ -407,7 +417,7 @@ public class IdpService {
     Map<UUID, ExtractionRun> latest = new LinkedHashMap<>();
     for (ExtractionRun r : runs.findByProjectIdAndKindInOrderByStartedAtDesc(projectId, List.of("EXTRACT", "PROCESS"))) latest.putIfAbsent(r.documentId, r);
     return latest.values().stream()
-        .filter(r -> "COMPLETED".equals(r.status) && r.reviewedAt == null && needsReview(r))
+        .filter(r -> r.reviewedAt == null && ("FAILED".equals(r.status) || "COMPLETED".equals(r.status) && needsReview(r)))
         .toList();
   }
 
@@ -426,7 +436,7 @@ public class IdpService {
   @Transactional
   public ExtractionRun review(UUID runId, Map<String, Object> values, boolean saveAsTestCase, String user) {
     ExtractionRun run = runs.findById(runId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "run not found"));
-    if (!"COMPLETED".equals(run.status)) throw bad("only a finished extraction can be reviewed");
+    if (!"COMPLETED".equals(run.status) && !"FAILED".equals(run.status)) throw bad("the extraction is still running");
     Project p = project(run.projectId);
     Map<String, Object> settled = new LinkedHashMap<>();
     for (Field f : p.fields) {
@@ -619,6 +629,7 @@ public class IdpService {
         } else if (vars.has("extractionError") || (!"ACTIVE".equals(state) && !"UNKNOWN".equals(state))) {
           run.status = "FAILED";
           run.error = truncate(vars.path("extractionError").asText("the instance ended without an extraction result"), 2000);
+          run.errorCode = vars.hasNonNull("extractionErrorCode") ? vars.get("extractionErrorCode").asText() : null;
           runs.save(run);
         }
       } catch (Exception e) {

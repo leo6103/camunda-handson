@@ -33,7 +33,7 @@ export default function Runs({ project, documents }) {
             {runs.map((r) => (
               <TableRow key={r.id}>
                 <TableCell>{new Date(r.startedAt).toLocaleString()} · {r.startedBy}</TableCell>
-                <TableCell>{name(r.documentId)}</TableCell>
+                <TableCell>{r.documentName ?? name(r.documentId)}</TableCell>
                 <TableCell>{r.modelId} · {r.extractorType}
                   {r.kind && r.kind !== 'EXTRACT' && <Tag size="sm" type="cool-gray">{{ COMPARE: 'comparison', VALIDATE: 'test case run', PROCESS: 'process' }[r.kind] ?? r.kind}</Tag>}
                   {r.reviewedAt && <Tag size="sm" type="teal" title={`${r.reviewedBy}, ${new Date(r.reviewedAt).toLocaleString()}`}>reviewed</Tag>}</TableCell>

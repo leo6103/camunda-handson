@@ -186,3 +186,4 @@ tr:hover .lh-row-actions, tr:focus-within .lh-row-actions { opacity: 1; }
 .cds--menu { border-radius: .5rem; box-shadow: 0 4px 16px rgba(0, 0, 0, .12); }
 .cds--menu-item__label { font-size: 14px; }
 .lh-bar-right .cds--menu-button__trigger { inline-size: auto; min-inline-size: 0; }
+.lh-unviewable { display: flex; flex-direction: column; gap: .6rem; align-items: flex-start; padding: 2rem 1rem; min-height: 20rem; justify-content: center; }

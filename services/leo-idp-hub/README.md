@@ -90,7 +90,10 @@ The demo built this way: `processes/invoice-intake`.
 ## Review, test cases and model comparison
 
 - **Review queue** (`GET /api/projects/{id}/review`): the latest extraction per document that a person made in the hub
-  (runs of kind `EXTRACT`; test-case and comparison runs never enter), finished, flagged and not reviewed yet.
+  (runs of kind `EXTRACT` or `PROCESS`; test-case and comparison runs never enter) not reviewed yet, if it
+  finished with a flagged field or failed. A failed one shows its connector error code (`error_code`, V8) with what
+  to do: a damaged file (`PDF_UNREADABLE`) cannot be shown at all, a scan or an image is shown and read by eye, a model
+  error leaves the document fine; the reviewer types every value.
   `POST /api/runs/{id}/review {values, saveAsTestCase}` stores what the reviewer settled on with the run (`corrections`)
   and, with `saveAsTestCase`, writes them as the document's expected values. Blank means "no value in the document".
 - **Model comparison** (`POST /api/projects/{id}/compare {models}`): runs every test case once per model (a model listed
