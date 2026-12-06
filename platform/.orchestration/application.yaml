@@ -104,7 +104,7 @@ camunda:
       defaultRoles:
         admin:
           users:
-            - demo
+            - leo # Operate/Tasklist grant by username
           clients:
             - orchestration
             - leo-idp-hub-backend # TODO least privilege: needs deploy, create/read instances, documents

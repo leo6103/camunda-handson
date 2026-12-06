@@ -203,9 +203,10 @@ keycloak:
         redirect-uris:
           - "/auth/login-callback"
   users:
-    - username: "demo"
+    # the login user (renamed from demo on 2026-12-06: same Keycloak id, so Hub membership and roles stayed)
+    - username: "leo"
       password: "${DEMO_USER_PASSWORD}"
-      firstName: "Demo"
+      firstName: "Leo"
       lastName: "User"
       email: "demo@example.org"
       roles:

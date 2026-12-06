@@ -44,7 +44,7 @@ What the VPS file changes vs `docker-compose-full.yaml`:
   `orchestration` client as M2M and breaks the Operate/Tasklist browser login (`Standard flow is disabled`).
 - Secrets: `.creds/.env.platform` (generated on first deploy). Lines starting `IDP_` are connector secrets:
   deploy.sh writes them as `CONNECTORS_SECRET_IDP_*` into `.env.connectors`, read only by `connectors`,
-  so changing them restarts only that container (changing the shared `.env` recreates the whole stack). Login user `demo`, password `DEMO_USER_PASSWORD`.
+  so changing them restarts only that container (changing the shared `.env` recreates the whole stack). Login user `leo`, password `DEMO_USER_PASSWORD` (the variable kept its old name).
 - Mailpit is not routed publicly (it shows every mail Hub sends). Open it with
   `ssh -L 8025:localhost:8025 leo-hetzner-vps-01` + `docker exec`… or re-add the route behind Cloudflare Access.
 
