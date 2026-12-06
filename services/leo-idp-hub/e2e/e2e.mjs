@@ -89,6 +89,13 @@ const rNote = await api('POST', `/projects/${project.id}/documents/${note.id}/ex
 check('a delivery note has no invoice: required fields reported missing', rNote.status === 'COMPLETED' && rNote.normalized.missingRequired.includes('totalAmount'),
   JSON.stringify(rNote.normalized?.missingRequired));
 
+// the other OpenAI engine and a smaller model: the model reads the PDF itself, same typed answer
+await api('PUT', `/projects/${project.id}`, { name, description: 'created by e2e.mjs', modelId: 'gpt-4.1-mini', extractorType: 'multimodal' });
+const rMm = await api('POST', `/projects/${project.id}/documents/${acme.id}/extract`);
+check('multimodal engine with gpt-4.1-mini gives the same typed answer', rMm.status === 'COMPLETED' && rMm.modelId === 'gpt-4.1-mini' && rMm.extractorType === 'multimodal'
+  && rMm.normalized.data.invoiceNumber === 'INV-2026-0412' && Number(rMm.normalized.data.totalAmount) === 12480, rMm.error ?? JSON.stringify(rMm.normalized?.data));
+await api('PUT', `/projects/${project.id}`, { name, description: 'created by e2e.mjs', modelId: 'gpt-4.1', extractorType: 'pdfBox' });
+
 console.log('\n4. test cases and validation');
 await api('PUT', `/documents/${acme.id}/test-case`, { invoiceNumber: 'inv-2026-0412', totalAmount: '12,480.00', invoiceDate: '2026-11-28' });
 await api('PUT', `/documents/${globex.id}/test-case`, { invoiceNumber: 'INV-1001', totalAmount: 640, invoiceDate: '2026-11-30' });

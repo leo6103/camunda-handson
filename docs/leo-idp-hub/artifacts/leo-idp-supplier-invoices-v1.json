@@ -1,0 +1,148 @@
+{
+  "$schema" : "https://unpkg.com/@camunda/zeebe-element-templates-json-schema/resources/schema.json",
+  "name" : "Supplier invoices (UI test)",
+  "id" : "leo-idp-supplier-invoices-ui-test-f6bbc4f1",
+  "version" : 1,
+  "category" : {
+    "id" : "leoIdp",
+    "name" : "Leo IDP Hub"
+  },
+  "appliesTo" : [ "bpmn:Task" ],
+  "elementType" : {
+    "value" : "bpmn:ServiceTask"
+  },
+  "engines" : {
+    "camunda" : "^8.8"
+  },
+  "groups" : [ {
+    "id" : "input",
+    "label" : "Document"
+  }, {
+    "id" : "output",
+    "label" : "Output"
+  }, {
+    "id" : "error",
+    "label" : "Error handling"
+  }, {
+    "id" : "retries",
+    "label" : "Retries"
+  } ],
+  "properties" : [ {
+    "type" : "Hidden",
+    "value" : "io.camunda:idp-unstructured-connector-template:1",
+    "binding" : {
+      "type" : "zeebe:taskDefinition",
+      "property" : "type"
+    }
+  }, {
+    "type" : "Hidden",
+    "value" : "=[{\"name\":\"invoiceNumber\",\"prompt\":\"The invoice number, labelled Invoice No.\"},{\"name\":\"totalAmount\",\"prompt\":\"Grand total of the invoice including tax Answer with a number only: no currency, no thousands separators, '.' as decimal separator.\"},{\"name\":\"invoiceDate\",\"prompt\":\"The date the invoice was issued Answer with the date in ISO 8601 format YYYY-MM-DD.\"}]",
+    "binding" : {
+      "type" : "zeebe:input",
+      "name" : "input.taxonomyItems"
+    }
+  }, {
+    "type" : "Hidden",
+    "value" : "={\"modelId\": \"gpt-4.1\"}",
+    "binding" : {
+      "type" : "zeebe:input",
+      "name" : "input.converseData"
+    }
+  }, {
+    "label" : "Document",
+    "description" : "FEEL expression returning a Camunda document reference",
+    "group" : "input",
+    "type" : "Text",
+    "feel" : "required",
+    "value" : "=document",
+    "binding" : {
+      "type" : "zeebe:input",
+      "name" : "input.document"
+    },
+    "constraints" : {
+      "notEmpty" : true
+    }
+  }, {
+    "type" : "Hidden",
+    "value" : "pdfBox",
+    "binding" : {
+      "type" : "zeebe:input",
+      "name" : "extractor.type"
+    }
+  }, {
+    "type" : "Hidden",
+    "value" : "openAi",
+    "binding" : {
+      "type" : "zeebe:input",
+      "name" : "ai.type"
+    }
+  }, {
+    "type" : "Hidden",
+    "value" : "{{secrets.IDP_OPENAI_COMPATIBLE_ENDPOINT}}",
+    "binding" : {
+      "type" : "zeebe:input",
+      "name" : "ai.openAiEndpoint"
+    }
+  }, {
+    "type" : "Hidden",
+    "value" : "{{secrets.IDP_OPENAI_COMPATIBLE_HEADERS}}",
+    "binding" : {
+      "type" : "zeebe:input",
+      "name" : "ai.openAiHeaders"
+    }
+  }, {
+    "type" : "Hidden",
+    "value" : "2",
+    "binding" : {
+      "type" : "zeebe:taskHeader",
+      "key" : "elementTemplateVersion"
+    }
+  }, {
+    "type" : "Hidden",
+    "value" : "io.camunda.connector.IdpUnstructuredExtractionOutBoundTemplate.v1",
+    "binding" : {
+      "type" : "zeebe:taskHeader",
+      "key" : "elementTemplateId"
+    }
+  }, {
+    "label" : "Result expression",
+    "group" : "output",
+    "type" : "Text",
+    "feel" : "required",
+    "description" : "Typed values in extractedData, missing required fields in extractionMissingFields",
+    "value" : "={\n  extractedData: {\n    invoiceNumber: {x: get value(extractedFields, \"invoiceNumber\"), s: if x = null then null else trim(string(x)), v: if s = null or s = \"\" then null else s}.v,\n    totalAmount: {x: get value(extractedFields, \"totalAmount\"), v: if x = null then null else if x instance of number then x else number(replace(string(x), \"[^0-9.-]\", \"\"))}.v,\n    invoiceDate: {x: get value(extractedFields, \"invoiceDate\"), s: if x = null then null else trim(string(x)), v: if s != null and matches(s, \"^[0-9]{4}-[0-9]{2}-[0-9]{2}$\") and date(s) != null then s else null}.v\n  },\n  extractionMissingFields: (for n in [\"invoiceNumber\", \"totalAmount\"] return if get value(extractedData, n) = null then n else null)[item != null],\n  extractionMetadata: metadata\n}",
+    "binding" : {
+      "type" : "zeebe:taskHeader",
+      "key" : "resultExpression"
+    }
+  }, {
+    "label" : "Error expression",
+    "group" : "error",
+    "type" : "Text",
+    "feel" : "required",
+    "description" : "Connector failures become BPMN error EXTRACTION_FAILED with variable extractionError",
+    "value" : "=if error = null then null else bpmnError(\"EXTRACTION_FAILED\", error.message, {extractionError: error.message})",
+    "binding" : {
+      "type" : "zeebe:taskHeader",
+      "key" : "errorExpression"
+    }
+  }, {
+    "label" : "Retries",
+    "group" : "retries",
+    "type" : "String",
+    "value" : "3",
+    "binding" : {
+      "type" : "zeebe:taskDefinition",
+      "property" : "retries"
+    }
+  }, {
+    "label" : "Retry backoff",
+    "group" : "retries",
+    "type" : "String",
+    "value" : "PT5S",
+    "binding" : {
+      "type" : "zeebe:taskHeader",
+      "key" : "retryBackoff"
+    }
+  } ]
+}
