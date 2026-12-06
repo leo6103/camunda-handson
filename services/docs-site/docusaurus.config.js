@@ -2,8 +2,8 @@
 // name and no Camunda logo or branding, so nobody takes it for the official documentation.
 // @ts-check
 const config = {
-  title: 'Camunda, read top-down',
-  tagline: 'One week reading Camunda 8 (Hub + Core) from the outside in, and rebuilding its IDP project small',
+  title: "Leo's Camunda IDP prototype",
+  tagline: 'Camunda 8 self-managed, read top-down, and its IDP project rebuilt small with a few improvements',
   url: 'https://camunda-docs.leo6103.com',
   baseUrl: '/',
   onBrokenLinks: 'throw',
@@ -27,7 +27,7 @@ const config = {
     ({
       colorMode: { respectPrefersColorScheme: true },
       navbar: {
-        title: 'Camunda, read top-down',
+        title: "Leo's Camunda IDP prototype",
         logo: { alt: 'notes', src: 'img/favicon.svg' },
         items: [
           { href: 'https://camunda-leo-idp-hub.leo6103.com', label: 'Live demo', position: 'right' },
