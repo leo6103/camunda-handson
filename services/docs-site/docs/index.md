@@ -58,6 +58,14 @@ flowchart LR
 The idea that explains the rest: **the engine calls nothing**. A service task only creates a job; something outside
 (a connector, an RPA bot, a helper inside Hub) activates it, does the work, and completes it.
 
+Two things follow from it:
+
+- **A connector is just a job worker, packaged.** It subscribes to one job type and turns a job's variables into a
+  call to the outside world (an LLM, an API, a browser), then completes the job with the result.
+- **An element template is what you set on a service task** to say which connector (which job type) handles it, and
+  with what contract: the input variables it fills, the headers it sets, and the output the process gets back. The
+  engine never reads the template; it only runs the service task the template configured.
+
 ## How IDP works
 
 An IDP project in Hub holds fields, prompts and sample documents. Publishing it creates an **element template**;
