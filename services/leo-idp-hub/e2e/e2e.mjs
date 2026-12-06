@@ -107,6 +107,8 @@ await api('PUT', `/documents/${globex.id}/test-case`, { invoiceNumber: 'INV-1001
 const v = await api('POST', `/projects/${project.id}/validate`);
 check('validation ran both test cases', v.documents === 2 && v.fieldsChecked === 6, `(${v.fieldsPassed}/${v.fieldsChecked} fields)`);
 check('all 6 fields match (case/format-insensitive)', v.fieldsPassed === 6, JSON.stringify(v.cases.flatMap((c) => c.checks.filter((x) => !x.passed))));
+const saved = await api('GET', `/projects/${project.id}/validation`);
+check('the validation result is stored (a reload keeps it)', saved.validation?.fieldsPassed === v.fieldsPassed && saved.validation.documents === 2);
 const runs = await api('GET', `/projects/${project.id}/runs`);
 check('every extraction is in the run history', runs.length >= 5 && runs.some((r) => r.status === 'FAILED'), `(${runs.length} runs)`);
 
@@ -163,6 +165,22 @@ check('a document with missing fields waits in "Review extraction"', review.stat
 check('the missing required fields are in the variables', review.variables.extractionMissingFields?.includes('invoiceNumber'), JSON.stringify(review.variables.extractionMissingFields));
 const failed = await runProcess('vandelay-corrupt-scan.pdf', 'corrupt');
 check('a broken PDF takes the error path to review, with the reason', failed.path.includes('Review extraction') && /PDF/.test(String(failed.variables.extractionError)), String(failed.variables.extractionError).slice(0, 70));
+
+// instances started through the hub join the review queue; reviewing one finishes its user task
+const queue = await api('GET', `/projects/${project.id}/review`);
+const queued = queue.find((r) => r.processInstanceKey === review.key);
+check('the delivery note instance is in the hub review queue', queued?.kind === 'PROCESS' && queued.normalized.needsReview === true
+  && queued.normalized.validation.invoiceNumber.status !== 'OK', queued ? queued.normalized.validation.invoiceNumber.status : 'not queued');
+check('the clean invoice instance is not queued', !queue.some((r) => r.processInstanceKey === good.key));
+await api('POST', `/runs/${queued.id}/review`, { values: { invoiceNumber: 'DN-552', totalAmount: '0' }, saveAsTestCase: false });
+let finished;
+for (let i = 0; i < 15; i++) {
+  await sleep(2000);
+  finished = await api('GET', `/instances/${review.key}`);
+  if (finished.state === 'COMPLETED') break;
+}
+check('reviewing in the hub completed the "Review extraction" user task', finished.state === 'COMPLETED' && finished.path?.includes?.('Reviewed') !== false, finished.state);
+check('and it left the queue', !(await api('GET', `/projects/${project.id}/review`)).some((r) => r.id === queued.id));
 
 // the review rule on the real engine: strict threshold 1.0 => every value that is not at probability 1.0 goes to a person
 await api('PUT', `/projects/${project.id}/fields`, { fields: [

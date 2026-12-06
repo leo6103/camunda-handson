@@ -88,7 +88,7 @@ fields without rules produce the same JSON as before, so an older connector keep
   `RUNNING`. Each time the queue is read, running ones are looked up in the cluster: when the process has its
   `extractedData` the run gets the same verdicts as a hub extraction, and an instance that ended without a result is
   marked failed. Reviewing such a run also completes the instance's open "Review extraction" user task with the
-  reviewed values (`reviewedData`, `reviewedBy`); if that fails it is logged and the review is still stored.
+  reviewed values (`reviewedData`, `reviewedBy`, local to the task: the generated BPMN does not map them out, so a task completed by hand in Tasklist still works); if that fails it is logged and the review is still stored.
   Instances started by other systems (not through the hub) are not known to the hub and stay in Tasklist only.
 - **Saved results**: the last validation and the last comparison of a project are stored (`idp_validation`) and read
   back with `GET /api/projects/{id}/validation`, so the Validate screen is the same after a reload. Only the latest of
@@ -127,7 +127,7 @@ Generated artifacts in [docs/leo-idp-hub/artifacts](../../docs/leo-idp-hub/artif
 | Unit | 20 FEEL cases (generated result expression, incl. the review rule, evaluated by the real FEEL engine vs the Java normaliser), template and BPMN structure, snapshot of a published version, value matching | pass |
 | Integration | whole design loop over HTTP with H2, JWT, a stubbed cluster, legacy-version rejection (30 tests with the above, run in the Docker build) | pass |
 | Connector | 26 tests with a fake OpenAI server (`services/leo-idp-connector`) | pass |
-| End to end | `e2e/e2e.mjs`: real Keycloak token, real cluster, our connector, real OpenAI, 35 checks incl. the review rule on Zeebe | pass |
+| End to end | `e2e/e2e.mjs`: real Keycloak token, real cluster, our connector, real OpenAI, 46 checks incl. the review rule on Zeebe, saved validation and review of a generated-process instance | pass |
 | Browser | login via Keycloak (PKCE), every screen, process run, template + BPMN uploaded to Camunda Hub | pass |
 
 What the tests caught (worth knowing):
