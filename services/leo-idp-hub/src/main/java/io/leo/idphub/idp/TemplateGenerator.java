@@ -27,7 +27,7 @@ public class TemplateGenerator {
   public static final Pattern FIELD_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,79}");
   /** Connector failures become this BPMN error, with the message as a variable (Zeebe has no errorMessageVariable). */
   public static final String ERROR_EXPRESSION =
-      "=if error = null then null else bpmnError(\"EXTRACTION_FAILED\", error.message, {extractionError: error.message})";
+      "=if error = null then null else bpmnError(\"EXTRACTION_FAILED\", error.message, {extractionError: error.message, extractionErrorCode: error.code})";
 
   private final ObjectMapper json;
 
@@ -167,7 +167,7 @@ public class TemplateGenerator {
     result.set("binding", header("resultExpression"));
     ObjectNode error = props.addObject();
     error.put("label", "Error expression").put("group", "error").put("type", "Text").put("feel", "required")
-        .put("description", "Connector failures become BPMN error EXTRACTION_FAILED with variable extractionError")
+        .put("description", "Connector failures become BPMN error EXTRACTION_FAILED with variables extractionError (message) and extractionErrorCode (PDF_UNREADABLE, NO_TEXT_LAYER, UNSUPPORTED_DOCUMENT, OPENAI_ERROR, ...)")
         .put("value", ERROR_EXPRESSION);
     error.set("binding", header("errorExpression"));
     ObjectNode retries = props.addObject();
@@ -235,7 +235,7 @@ public class TemplateGenerator {
             <bpmn:startEvent id="Start"><bpmn:outgoing>F1</bpmn:outgoing></bpmn:startEvent>
             %s
             <bpmn:boundaryEvent id="Boundary_Failed" attachedToRef="Task_Extract">
-              <bpmn:extensionElements><zeebe:ioMapping><zeebe:output source="=extractionError" target="extractionError" /></zeebe:ioMapping></bpmn:extensionElements>
+              <bpmn:extensionElements><zeebe:ioMapping><zeebe:output source="=extractionError" target="extractionError" /><zeebe:output source="=extractionErrorCode" target="extractionErrorCode" /></zeebe:ioMapping></bpmn:extensionElements>
               <bpmn:outgoing>F3</bpmn:outgoing>
               <bpmn:errorEventDefinition errorRef="Err_Extraction" />
             </bpmn:boundaryEvent>
@@ -306,7 +306,7 @@ public class TemplateGenerator {
             <bpmn:startEvent id="Start" name="Document received"><bpmn:outgoing>F_Start</bpmn:outgoing></bpmn:startEvent>
             %s
             <bpmn:boundaryEvent id="Boundary_Failed" name="Extraction failed" attachedToRef="Task_Extract">
-              <bpmn:extensionElements><zeebe:ioMapping><zeebe:output source="=extractionError" target="extractionError" /></zeebe:ioMapping></bpmn:extensionElements>
+              <bpmn:extensionElements><zeebe:ioMapping><zeebe:output source="=extractionError" target="extractionError" /><zeebe:output source="=extractionErrorCode" target="extractionErrorCode" /></zeebe:ioMapping></bpmn:extensionElements>
               <bpmn:outgoing>F_Failed</bpmn:outgoing>
               <bpmn:errorEventDefinition errorRef="Err_Extraction" />
             </bpmn:boundaryEvent>

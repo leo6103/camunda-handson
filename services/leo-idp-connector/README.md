@@ -50,6 +50,8 @@ twice. Prices: env `LEO_IDP_PRICES` = `model=input/output,...` in USD per 1M tok
 for gpt-4.1, gpt-4.1-mini, gpt-4o and gpt-4o-mini (TODO: re-check against the pricing page). `metadata` in the output now
 also has `inputTokens`, `outputTokens` and `costUsd`.
 
+Generated templates also put the error code into the process: `extractionErrorCode` next to `extractionError`.
+
 STP is not counted here: the generated process decides it (gateway after the extraction), so leo-idp-hub reads it from
 the engine. Dashboard and verification: `platform/README.md` (Monitoring).
 

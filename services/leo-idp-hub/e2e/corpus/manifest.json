@@ -1,0 +1,14 @@
+{
+  "description": "Corpus of metrics-e2e.mjs: each document with the route and error it must produce. Paths are relative to the repository root. via = hub (started through the hub's generated process, counts in STP) or bad-model (the same process with a model that does not exist, deployed directly: connector metrics only).",
+  "documents": [
+    { "file": "processes/invoice-approval/samples/acme-INV-2026-0412.pdf", "contentType": "application/pdf", "via": "hub", "route": "straight", "error": null, "why": "clean invoice with a text layer" },
+    { "file": "processes/invoice-approval/samples/globex-INV-1001.pdf", "contentType": "application/pdf", "via": "hub", "route": "straight", "error": null, "why": "clean invoice with a text layer" },
+    { "file": "processes/invoice-approval/samples/soylent-INV-88.pdf", "contentType": "application/pdf", "via": "hub", "route": "straight", "error": null, "why": "clean invoice with a text layer" },
+    { "file": "processes/invoice-approval/samples/hooli-delivery-note-DN-552.pdf", "contentType": "application/pdf", "via": "hub", "route": "review", "error": null, "why": "a delivery note: no invoice number, no total (required fields missing)" },
+    { "file": "processes/invoice-approval/samples/hooli-delivery-note-DN-552.pdf", "contentType": "application/pdf", "via": "hub", "route": "review", "error": null, "why": "the same delivery note again: a second document, not a retry" },
+    { "file": "processes/invoice-approval/samples/vandelay-corrupt-scan.pdf", "contentType": "application/pdf", "via": "hub", "route": "review", "error": "PDF_UNREADABLE", "why": "80 bytes: a PDF header, junk and %%EOF, no PDF structure" },
+    { "file": "services/leo-idp-hub/e2e/corpus/globex-INV-1001-scan.pdf", "contentType": "application/pdf", "via": "hub", "route": "review", "error": "NO_TEXT_LAYER", "why": "globex invoice rendered to an image and wrapped in a PDF (sips): a scan, no text for the Fast extract engine" },
+    { "file": "services/leo-idp-hub/e2e/corpus/globex-INV-1001-photo.png", "contentType": "image/png", "via": "hub", "route": "review", "error": "UNSUPPORTED_DOCUMENT", "why": "a photo of the invoice: the Fast extract engine reads PDFs only" },
+    { "file": "processes/invoice-approval/samples/acme-INV-2026-0412.pdf", "contentType": "application/pdf", "via": "bad-model", "route": "review", "error": "OPENAI_ERROR", "why": "a good invoice, but the process asks OpenAI for model gpt-4.1-does-not-exist (no tokens are billed)" }
+  ]
+}

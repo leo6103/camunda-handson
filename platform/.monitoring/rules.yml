@@ -3,11 +3,13 @@ groups:
   - name: leo-idp
     rules:
       - alert: LeoIdpHighFailureRate
-        # more than 20% of the extractions of a template failed in 15 minutes, with at least 3 runs
+        # more than 20% of the extractions of a template failed in 15 minutes, with at least 3 runs.
+        # Per series (now - 15 min ago), a series born in the window counts from 0: plain increase() loses the first
+        # value of a new series, and every error code of a new template is one (this rule never fired with it).
         expr: |
-          (sum by (template_id, source) (increase(leo_idp_extractions_total{outcome="failed"}[15m]))
-            / sum by (template_id, source) (increase(leo_idp_extractions_total[15m])) > 0.2)
-          and sum by (template_id, source) (increase(leo_idp_extractions_total[15m])) >= 3
+          (sum by (template_id, source) (((leo_idp_extractions_total{outcome="failed"}) - (leo_idp_extractions_total{outcome="failed"} offset 15m)) >= 0 or (leo_idp_extractions_total{outcome="failed"}))
+            / sum by (template_id, source) (((leo_idp_extractions_total) - (leo_idp_extractions_total offset 15m)) >= 0 or (leo_idp_extractions_total)) > 0.2)
+          and sum by (template_id, source) (((leo_idp_extractions_total) - (leo_idp_extractions_total offset 15m)) >= 0 or (leo_idp_extractions_total)) >= 3
         labels: { severity: warning }
         annotations:
           summary: "{{ $labels.template_id }} ({{ $labels.source }}): {{ $value | humanizePercentage }} of extractions failed in 15 min"

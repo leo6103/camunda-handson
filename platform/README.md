@@ -109,7 +109,21 @@ extrapolates to fractions. The graphs use `increase()` per interval. STP is an e
 Alerts (`.monitoring/rules.yml`): failure rate > 20% in 15 min (at least 3 runs), STP < 50% (at least 5 documents),
 metrics not scraped for 2 min. Shown in the dashboard's "Firing alerts" table; no notifier yet (TODO).
 
-Verification: `services/leo-idp-hub/e2e/metrics-e2e.mjs` runs a known corpus (3 invoices, a delivery note twice, a corrupt
-PDF) through a process built from a new template and compares the engine's own record of those instances (route,
-`extractionError`, `extractionMetadata` tokens and cost) with the services' endpoints, with Prometheus and with the
-dashboard's expressions in Grafana.
+Verification: `services/leo-idp-hub/e2e/metrics-e2e.mjs` runs the corpus in `services/leo-idp-hub/e2e/corpus/manifest.json`
+(each document with the route and error code it must produce) through a process built from a new template, then compares
+the engine's own record of those instances (route, `extractionErrorCode`, `extractionMetadata` tokens and cost) with the
+services' endpoints, with Prometheus and with the dashboard's expressions in Grafana, and checks that both alerts fire.
+
+| Document | Expected | Why |
+|---|---|---|
+| acme, globex, soylent invoices | Data extracted | clean invoices with a text layer |
+| hooli delivery note, twice | Review | no invoice number or total: required fields missing |
+| `vandelay-corrupt-scan.pdf` | Review, `PDF_UNREADABLE` | 80 bytes of junk with a PDF header |
+| `corpus/globex-INV-1001-scan.pdf` | Review, `NO_TEXT_LAYER` | the invoice as an image inside a PDF (a scan), Fast extract engine |
+| `corpus/globex-INV-1001-photo.png` | Review, `UNSUPPORTED_DOCUMENT` | a photo; the Fast extract engine reads PDFs only |
+| acme invoice in a copy of the process with model `gpt-4.1-does-not-exist` | Review, `OPENAI_ERROR` | OpenAI answers 404; deployed straight to the cluster, so it counts for the template but not in STP |
+
+Found by it: `increase()` lost the first value of every new series, so the dashboard showed 1.457 runs instead of 6 and
+the failure alert never fired for a new template (each error code is a new series born at 1). Stats, table and the
+failure rule use the per-series delta instead. Prometheus mounts `.monitoring/` as a directory: a single-file mount kept
+the old rules after rsync (new inode).

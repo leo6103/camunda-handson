@@ -2,7 +2,7 @@
 global:
   scrape_interval: 15s
   evaluation_interval: 30s
-rule_files: [/etc/prometheus/rules.yml]
+rule_files: [/etc/prometheus/leo/rules.yml]
 scrape_configs:
   - job_name: leo-idp-connector   # leo_idp_extractions_total, leo_idp_tokens_total, leo_idp_cost_usd_total, leo_idp_extraction_duration_seconds
     metrics_path: /actuator/prometheus

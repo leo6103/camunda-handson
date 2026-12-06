@@ -9,7 +9,7 @@
 //   set -a; . .creds/.env.platform; . .creds/.env.cf-access.camunda-agent; set +a
 //   node services/leo-idp-hub/e2e/metrics-e2e.mjs
 //
-// Needs ssh access to the VPS (Prometheus and the metrics ports have no public route). Real OpenAI calls: 5 documents (~$0.007).
+// Needs ssh access to the VPS (Prometheus and the metrics ports have no public route). Real OpenAI calls: 5 documents (~$0.007), plus one refused for an unknown model.
 // The template's failure alert is left firing for ~15 minutes afterwards (it is a test template; it resolves by itself).
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -87,13 +87,48 @@ const bpmn = await api('GET', `/processes/${proc.id}/bpmn`, undefined, { raw: tr
 check('the generated process names its template to the connector', bpmn.includes(`key="leoTemplateId" value="${T}"`) && bpmn.includes('key="leoTemplateVersion" value="1"'), T);
 check('nothing is counted for the template yet', sumOf(scrape('leo-idp-connector:8080'), 'leo_idp_extractions_total', { template_id: T }) === 0);
 
-console.log('\n2. the corpus: 3 clean invoices, a delivery note twice (no invoice number), a corrupt PDF');
-const corpus = ['acme-INV-2026-0412.pdf', 'globex-INV-1001.pdf', 'soylent-INV-88.pdf', 'hooli-delivery-note-DN-552.pdf', 'hooli-delivery-note-DN-552.pdf', 'vandelay-corrupt-scan.pdf'];
+console.log('\n2. the corpus (e2e/corpus/manifest.json): every document with the route and error it must produce');
+const ROOT = new URL('../../../', import.meta.url);
+const corpus = JSON.parse(readFileSync(new URL('corpus/manifest.json', import.meta.url))).documents;
+
+/** Runs a shell snippet in the hub's container with $T = a cluster token of the hub's own client (its env has the secret). */
+function cluster(snippet) {
+  const token = 'T=$(curl -fsS -d grant_type=client_credentials -d client_id=${CAMUNDA_CLIENT_ID:-leo-idp-hub-backend} '
+    + '-d "client_secret=$CAMUNDA_CLIENT_SECRET" -d audience=orchestration-api "$CAMUNDA_TOKEN_URL" '
+    + "| sed 's/.*\"access_token\":\"\\([^\"]*\\)\".*/\\1/'); ";
+  return execFileSync('ssh', [VPS, 'docker exec -i leo-idp-hub sh -s'], { input: token + snippet, encoding: 'utf8' }).trim();
+}
+const toContainer = (path, bytes) => execFileSync('ssh', [VPS, `docker exec -i leo-idp-hub sh -c "cat > ${path}"`], { input: bytes });
+
+/** The generated process again, with a model that does not exist, deployed straight to the cluster (same template headers). */
+function deployBadModel() {
+  const bad = bpmn.replace(/source="gpt-4\.1" target="model"/, 'source="gpt-4.1-does-not-exist" target="model"')
+    .replaceAll(`id="${processId}"`, `id="${processId}-bad-model"`);
+  if (!bad.includes('gpt-4.1-does-not-exist')) throw new Error('model input not found in the generated BPMN');
+  toContainer('/tmp/bad-model.bpmn', bad);
+  return cluster('curl -fsS -H "Authorization: Bearer $T" -F resources=@/tmp/bad-model.bpmn "$CAMUNDA_REST_URL/deployments" > /dev/null && echo deployed');
+}
+function startBadModel(doc, name) {
+  toContainer('/tmp/bad-model-doc', readFileSync(new URL(doc.file, ROOT)));
+  const meta = JSON.stringify({ contentType: doc.contentType, fileName: name });
+  const ref = cluster(`curl -fsS -H "Authorization: Bearer $T" -F "file=@/tmp/bad-model-doc;type=${doc.contentType};filename=${name}" `
+    + `-F 'metadata=${meta};type=application/json' "$CAMUNDA_REST_URL/documents"`);
+  toContainer('/tmp/bad-model-start.json', JSON.stringify({ processDefinitionId: `${processId}-bad-model`, variables: { document: JSON.parse(ref) } }));
+  const started = cluster('curl -fsS -H "Authorization: Bearer $T" -H "content-type: application/json" -d @/tmp/bad-model-start.json "$CAMUNDA_REST_URL/process-instances"');
+  return String(JSON.parse(started).processInstanceKey);
+}
+
+if (corpus.some((d) => d.via === 'bad-model')) console.log(`        ${deployBadModel()}: ${processId}-bad-model (same template headers, model gpt-4.1-does-not-exist)`);
 const instances = [];
-for (const file of corpus) {
-  const f = new FormData();
-  f.append('file', new Blob([readFileSync(new URL(file, SAMPLES))], { type: 'application/pdf' }), file);
-  const { processInstanceKey } = await api('POST', `/processes/${proc.id}/instances`, f);
+for (const doc of corpus) {
+  const name = doc.file.split('/').pop();
+  let processInstanceKey;
+  if (doc.via === 'bad-model') processInstanceKey = startBadModel(doc, name);
+  else {
+    const f = new FormData();
+    f.append('file', new Blob([readFileSync(new URL(doc.file, ROOT))], { type: doc.contentType }), name);
+    ({ processInstanceKey } = await api('POST', `/processes/${proc.id}/instances`, f));
+  }
   let inst;
   for (let i = 0; i < 40; i++) {
     await sleep(3000);
@@ -102,30 +137,39 @@ for (const file of corpus) {
     if (inst.state === 'COMPLETED' || path.includes('Review extraction') || inst.incidents.length) break;
   }
   // the variables are exported a little after the element: wait for the extraction result to be readable
-  for (let i = 0; i < 10 && !inst.variables.extractionMetadata && !inst.variables.extractionError; i++) {
+  for (let i = 0; i < 10 && !inst.variables.extractionMetadata && !inst.variables.extractionErrorCode; i++) {
     await sleep(2000);
     inst = await api('GET', `/instances/${processInstanceKey}`);
   }
   const path = inst.elements.map((e) => e.name);
-  instances.push({ file, key: processInstanceKey, path, vars: inst.variables, straight: path.includes('Data extracted'), review: path.includes('Review extraction') });
-  console.log(`        ${file.padEnd(34)} ${path.slice(-1)[0]}${inst.variables.extractionError ? ' (' + String(inst.variables.extractionError).slice(0, 40) + ')' : ''}`);
+  const got = { ...doc, name, key: processInstanceKey, path, vars: inst.variables, straight: path.includes('Data extracted'),
+    review: path.includes('Review extraction'), code: inst.variables.extractionErrorCode ?? null };
+  instances.push(got);
+  console.log(`        ${name.padEnd(34)} ${String(path.slice(-1)[0] ?? '?').padEnd(18)} ${got.code ?? ''}${doc.via === 'bad-model' ? '  (bad-model process)' : ''}`);
 }
 
 console.log('\n3. ground truth, from the instances in Camunda');
+const viaHub = instances.filter((i) => i.via === 'hub');
+const byCode = {};
+for (const i of instances) if (i.code) byCode[i.code] = (byCode[i.code] ?? 0) + 1;
 const truth = {
   runs: instances.length,
-  failed: instances.filter((i) => i.vars.extractionError).length,
-  straight: instances.filter((i) => i.straight).length,
-  review: instances.filter((i) => i.review).length,
+  failed: instances.filter((i) => i.code).length,
+  byCode,
+  straight: viaHub.filter((i) => i.straight).length, // STP counts only the processes the hub built
+  review: viaHub.filter((i) => i.review).length,
+  hubFailed: viaHub.filter((i) => i.code).length,
   input: instances.reduce((a, i) => a + (i.vars.extractionMetadata?.inputTokens ?? 0), 0),
   output: instances.reduce((a, i) => a + (i.vars.extractionMetadata?.outputTokens ?? 0), 0),
   cost: instances.reduce((a, i) => a + (i.vars.extractionMetadata?.costUsd ?? 0), 0),
 };
 check('every document settled on one route', instances.every((i) => i.straight !== i.review), JSON.stringify(truth));
-check('the corpus did what it is meant to: 1 failure, the 2 delivery notes and the failure to review',
-  truth.failed === 1 && instances.filter((i) => i.file.startsWith('hooli')).every((i) => i.review) && instances.find((i) => i.file.startsWith('vandelay')).review);
+for (const i of instances)
+  check(`${i.name}: ${i.route}${i.error ? ', ' + i.error : ''} as the manifest says`,
+    (i.route === 'straight' ? i.straight : i.review) && i.code === i.error, i.code ? String(i.vars.extractionError).slice(0, 70) : '');
 check('tokens are split into input and output', truth.input > 0 && truth.output > 0 && instances.every((i) => !i.vars.extractionMetadata
   || i.vars.extractionMetadata.inputTokens + i.vars.extractionMetadata.outputTokens === i.vars.extractionMetadata.tokenUsage));
+check('failed runs used no tokens', instances.filter((i) => i.code).every((i) => !i.vars.extractionMetadata));
 const priced = truth.input * PRICE.input / 1e6 + truth.output * PRICE.output / 1e6;
 check('cost = tokens x list price (recomputed here)', near(truth.cost, priced, 1e-5), `$${truth.cost.toFixed(6)} vs $${priced.toFixed(6)}`);
 
@@ -144,6 +188,8 @@ check('labels: template id and version from the task headers, source runtime', l
 check('runs', L1.runs === truth.runs, `${L1.runs} = ${truth.runs}`);
 check('failed runs', L1.failed === truth.failed, `${L1.failed} = ${truth.failed}`);
 check('no retries counted as documents', L1.retries === 0);
+for (const [code, n] of Object.entries(truth.byCode))
+  check(`failed runs with error ${code}`, sumOf(conn, 'leo_idp_extractions_total', { template_id: T, error: code }) === n, String(n));
 check('input and output tokens', L1.input === truth.input && L1.output === truth.output, `${L1.input}/${L1.output}`);
 check('cost', near(L1.cost, truth.cost, 1e-5), `$${L1.cost.toFixed(6)}`);
 let hub, L1stp;
@@ -152,10 +198,10 @@ for (let i = 0; i < 20; i++) { // the hub refreshes STP from the engine every mi
   L1stp = { straight: sumOf(hub, 'leo_idp_process_documents', { template_id: T, route: 'straight_through' }),
     review: sumOf(hub, 'leo_idp_process_documents', { template_id: T, route: 'review' }),
     failed: sumOf(hub, 'leo_idp_process_documents', { template_id: T, route: 'extraction_failed' }) };
-  if (L1stp.straight + L1stp.review === truth.runs) break;
+  if (L1stp.straight + L1stp.review === truth.straight + truth.review) break;
   await sleep(5000);
 }
-check('STP documents from the engine (hub)', L1stp.straight === truth.straight && L1stp.review === truth.review && L1stp.failed === truth.failed,
+check('STP documents from the engine (hub)', L1stp.straight === truth.straight && L1stp.review === truth.review && L1stp.failed === truth.hubFailed,
   `straight ${L1stp.straight}, review ${L1stp.review} (of which failed ${L1stp.failed})`);
 
 console.log('\n5. layer 2: Prometheus stored the same');
@@ -166,10 +212,12 @@ for (let i = 0; i < 12; i++) { // scrape interval 15s
     input: await prom(sel('leo_idp_tokens_total', ',kind="input"')), output: await prom(sel('leo_idp_tokens_total', ',kind="output"')),
     cost: await prom(sel('leo_idp_cost_usd_total')),
     straight: await prom(sel('leo_idp_process_documents', ',route="straight_through"')), review: await prom(sel('leo_idp_process_documents', ',route="review"')) };
-  if (L2.runs === truth.runs && L2.straight + L2.review === truth.runs) break;
+  if (L2.runs === truth.runs && L2.straight + L2.review === truth.straight + truth.review) break;
   await sleep(5000);
 }
 check('runs and failures', L2.runs === truth.runs && L2.failed === truth.failed, `${L2.runs}, ${L2.failed}`);
+for (const [code, n] of Object.entries(truth.byCode))
+  check(`failed runs with error ${code}`, (await prom(sel('leo_idp_extractions_total', `,error="${code}"`))) === n, String(n));
 check('tokens and cost', L2.input === truth.input && L2.output === truth.output && near(L2.cost, truth.cost, 1e-5));
 check('STP documents', L2.straight === truth.straight && L2.review === truth.review, `STP ${(100 * L2.straight / (L2.straight + L2.review)).toFixed(1)}%`);
 
@@ -183,24 +231,25 @@ const L3 = {
   stp: await grafana(panelExpr('STP')), tokens: await grafana(panelExpr('Tokens')), cost: await grafana(panelExpr('Cost')),
 };
 check('Extractions', L3.runs === truth.runs, String(L3.runs));
+// per error code: the "Failed runs" stat with the panel's own filter narrowed to one code
+for (const [code, n] of Object.entries(truth.byCode))
+  check(`failed runs with error ${code}`, (await grafana(panelExpr('Failed runs').replaceAll('outcome="failed"', `outcome="failed", error="${code}"`))) === n, String(n));
 check('Failed runs and failure rate', L3.failed === truth.failed && near(L3.rate, truth.failed / truth.runs), `${L3.failed}, ${(100 * L3.rate).toFixed(1)}%`);
 check('STP', near(L3.stp, truth.straight / (truth.straight + truth.review)), `${(100 * L3.stp).toFixed(1)}%`);
 check('Tokens', L3.tokens === truth.input + truth.output, String(L3.tokens));
 check('Cost', near(L3.cost, truth.cost, 1e-5), `$${Number(L3.cost).toFixed(6)}`);
 
-console.log('\n6b. the failure-rate alert fires when the template starts failing (3 more corrupt PDFs: 4 of 9 failed)');
-for (let n = 0; n < 3; n++) {
-  const f = new FormData();
-  f.append('file', new Blob([readFileSync(new URL('vandelay-corrupt-scan.pdf', SAMPLES))], { type: 'application/pdf' }), 'vandelay-corrupt-scan.pdf');
-  await api('POST', `/processes/${proc.id}/instances`, f);
-}
+console.log(`\n6b. the failure-rate alert fires: ${truth.failed} of ${truth.runs} runs failed (> 20%)`);
 let firing = 0;
 for (let i = 0; i < 24 && !firing; i++) { // 15s scrape + 30s rule evaluation
   await sleep(5000);
   firing = await prom(`count(ALERTS{alertname="LeoIdpHighFailureRate", alertstate="firing", template_id="${T}"})`);
 }
 check('LeoIdpHighFailureRate is firing for this template', firing === 1);
-check('and the dashboard shows it', (await grafana(`count(ALERTS{alertstate="firing", template_id="${T}"})`)) >= 1);
+check('and the dashboard shows it', (await grafana(`count(ALERTS{alertname="LeoIdpHighFailureRate", alertstate="firing", template_id="${T}"})`)) === 1);
+const lowStp = truth.straight / (truth.straight + truth.review) < 0.5 && truth.straight + truth.review >= 5;
+check(`LeoIdpLowStraightThrough is ${lowStp ? 'firing' : 'quiet'} (STP ${(100 * truth.straight / (truth.straight + truth.review)).toFixed(1)}%)`,
+  (await prom(`count(ALERTS{alertname="LeoIdpLowStraightThrough", alertstate="firing", template_id="${T}"})`)) === (lowStp ? 1 : 0));
 
 console.log('\n7. cleanup');
 await api('DELETE', `/projects/${project.id}`);
