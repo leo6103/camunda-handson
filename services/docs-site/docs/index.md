@@ -48,6 +48,7 @@ flowchart LR
   user --> modeler & apps
   idp -- publish --> templates
   templates -- applied to a service task --> modeler
+  templates -. "same contract: job type, input variables, output" .- runtime
   modeler -- deploy the configured process --> api --> engine --> store
   apps --> store
   runtime -- activate / complete jobs --> api
