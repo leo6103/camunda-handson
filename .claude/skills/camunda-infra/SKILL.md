@@ -17,8 +17,7 @@ read values with `set -a; . <file>; set +a` and pass them on.
 | Cloudflare account token | `.creds/.env.cloudflare.leo6103`: `TOKEN`, `ZONE_ID` (leo6103.com), `ACCOUNT_ID`. User token; can create/edit/delete tunnels, edit DNS, read/edit Access. |
 | Tunnel | `.creds/.env.tunnel.camunda-hetzner`: `TUNNEL_NAME`, `TUNNEL_ID`, `TUNNEL_TOKEN` (what cloudflared runs with), `TUNNEL_HOSTNAMES`. Remotely managed: routes live in Cloudflare, not in a config file. |
 | Platform secrets | `.creds/.env.platform`: Keycloak admin, DB passwords, OIDC client secrets, `DEMO_USER_PASSWORD` (login user `leo`). |
-| Cloudflare Access | Since 2026-12-06 **no camunda-* host is behind Access** (removed on purpose: outsiders can open the demo; each app has its own login, Grafana is anonymous read-only). `cf.sh protect` puts it back. The service token `camunda-agent` (`.creds/.env.cf-access.camunda-agent`) still exists; scripts still send it, harmlessly. Other apps in that Access org (lap, Warp) belong to other projects: do not touch. |
-| Old single-node deploy secrets | `.creds/legacy-06-deploy.env.vps` (its tunnel `camunda-lab` was deleted on 2026-12-04; its token is dead). |
+| Cloudflare Access | Since 2026-12-06 **no camunda-* host is behind Access** (removed on purpose: outsiders can open the demo; each app has its own login, Grafana is anonymous read-only). `cf.sh protect` puts it back. The service token `camunda-agent` (`.creds/.env.cf-access.camunda-agent`) still exists; scripts still send it, harmlessly. Other apps in that Access org belong to other projects: do not touch. |
 
 ## Cloudflare: use the helper
 
@@ -30,7 +29,7 @@ read values with `set -a; . <file>; set +a` and pass them on.
 .claude/skills/camunda-infra/cf.sh route camunda-x.leo6103.com http://svc:8080   # add route + CNAME
 .claude/skills/camunda-infra/cf.sh unroute camunda-x.leo6103.com
 .claude/skills/camunda-infra/cf.sh access                                  # Access apps, tokens, login methods
-.claude/skills/camunda-infra/cf.sh protect camunda-x.leo6103.com khoinguyen6103@gmail.com   # put Access in front
+.claude/skills/camunda-infra/cf.sh protect camunda-x.leo6103.com "$OWNER_EMAIL"   # put Access in front (email OTP for the owner)
 ```
 
 Reaching an Access-protected hostname from a script:
@@ -43,8 +42,8 @@ curl -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" -H "CF-Access-Client-Secret:
 Rules:
 - Route targets are **compose service names** (`http://hub:8081`), because cloudflared runs as a
   container on the same Docker networks (`platform/docker-compose.tunnel.yaml`).
-- Keep the `camunda-*` prefix for new hostnames; other subdomains in the zone belong to other projects
-  (motoniq, dialtone, expense-lab, sense-serra). Never change records you did not create.
+- Keep the `camunda-*` prefix for new hostnames; other subdomains in the zone belong to other projects.
+  Never change records you did not create.
 - `status` shows the connector origin IP. It must be `<vps-ip>`. Any other IP means someone else
   runs our tunnel token: report it to the user before acting.
 - HTTP 530 on a hostname = route exists but no connector is running.

@@ -9,10 +9,10 @@ Living notes: add my own answers after each project.
 4. Worker polling vs push? Why did Zeebe choose pull (backpressure on the worker side, no service discovery needed)?
 5. Is exactly-once real? No; at-least-once + idempotency. How to do it for each kind of side effect (payment, email, K8s API).
 6. When to use an AI agent inside a process? Steps that are hard to express as rules, where the result can be verified/approved; always wrap it: tool allow-list, step budget, human approval.
-7. Scale: where is the first bottleneck (partition writes, exporter, secondary storage, worker)? Measure in project 05.
+7. Scale: where is the first bottleneck (partition writes, exporter, secondary storage, worker)? Measure before guessing.
 8. Self-managed vs SaaS: cost of operating broker/ES vs usage-based pricing.
 
-## Interview questions (practice 60s answers)
+## Operational questions (short answers)
 - What happens if the worker dies midway after it has already charged the card?
 - An instance is stuck in an incident: how do you handle it, what is the process?
 - Difference between a message start event, a message catch event, and a signal?

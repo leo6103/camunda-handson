@@ -36,7 +36,7 @@ So where does the "not sure" signal come from? Three sources, increasingly stron
 | Internal consistency | line items sum = total stated on the invoice? VAT = tax rate × base? | an arithmetically correct document was usually read correctly |
 | Cross-check against the system of record | invoice total vs PO total, supplier tax ID vs supplier table | **strongest** — two independent sources agree |
 
-The point worth making in an interview: *agreement between two independent sources is a better signal than a
+The key point: *agreement between two independent sources is a better signal than a
 self-reported model confidence score.* A model can report 95% while being right 72% of the time — it grades itself. But
 "the total on the PDF matches the total in the PO" cannot lie.
 
