@@ -329,7 +329,7 @@ services:
         condition: service_healthy
 
   # Runtime IDP metrics (services/leo-idp-connector + leo-idp-hub): Prometheus scrapes inside Docker, Grafana shows
-  # the "Leo IDP runtime" dashboard at camunda-grafana.leo6103.com (Cloudflare Access in front). Config: .monitoring/.
+  # the "Leo IDP runtime" dashboard at camunda-grafana.leo6103.com (public, read-only). Config: .monitoring/.
   # Not on *common: neither needs the platform's .env secrets.
   prometheus:
     image: prom/prometheus:v3.4.0
@@ -358,7 +358,7 @@ services:
     environment:
       GF_SERVER_ROOT_URL: https://camunda-grafana.leo6103.com
       GF_SECURITY_ADMIN_USER: admin
-      # Cloudflare Access already decides who gets in: they see dashboards without a second login
+      # anyone may look at the dashboards (public demo); editing needs the admin login
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
       GF_USERS_ALLOW_SIGN_UP: "false"

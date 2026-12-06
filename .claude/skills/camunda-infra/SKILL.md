@@ -17,7 +17,7 @@ read values with `set -a; . <file>; set +a` and pass them on.
 | Cloudflare account token | `.creds/.env.cloudflare.leo6103`: `TOKEN`, `ZONE_ID` (leo6103.com), `ACCOUNT_ID`. User token; can create/edit/delete tunnels, edit DNS, read/edit Access. |
 | Tunnel | `.creds/.env.tunnel.camunda-hetzner`: `TUNNEL_NAME`, `TUNNEL_ID`, `TUNNEL_TOKEN` (what cloudflared runs with), `TUNNEL_HOSTNAMES`. Remotely managed: routes live in Cloudflare, not in a config file. |
 | Platform secrets | `.creds/.env.platform`: Keycloak admin, DB passwords, OIDC client secrets, `DEMO_USER_PASSWORD` (login user `leo`). |
-| Cloudflare Access | Hub (`camunda-hub.leo6103.com`) and the Keycloak admin paths (`camunda-auth.leo6103.com/auth/admin`, `/auth/realms/master`; the `camunda-platform` realm stays public for logins) are behind Access (team `nguyenpk.cloudflareaccess.com`): email OTP for khoinguyen6103@gmail.com, or service token `camunda-agent` in `.creds/.env.cf-access.camunda-agent` (send headers `CF-Access-Client-Id` / `CF-Access-Client-Secret`, expires 2027-12-04). Other apps in that Access org (lap, Warp) belong to other projects: do not touch. |
+| Cloudflare Access | Since 2026-12-06 **no camunda-* host is behind Access** (removed on purpose: outsiders can open the demo; each app has its own login, Grafana is anonymous read-only). `cf.sh protect` puts it back. The service token `camunda-agent` (`.creds/.env.cf-access.camunda-agent`) still exists; scripts still send it, harmlessly. Other apps in that Access org (lap, Warp) belong to other projects: do not touch. |
 | Old single-node deploy secrets | `.creds/legacy-06-deploy.env.vps` (its tunnel `camunda-lab` was deleted on 2026-12-04; its token is dead). |
 
 ## Cloudflare: use the helper

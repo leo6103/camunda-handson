@@ -18,11 +18,11 @@ changed vs upstream: `diff -r upstream/camunda-distributions/docker-compose/vers
 | Hostname | Container:port | Used for |
 |---|---|---|
 | `camunda.leo6103.com` | `orchestration:8080` | Operate, Tasklist, Admin, REST `/v2` |
-| `camunda-hub.leo6103.com` | `hub:8081` | Hub (Web Modeler, Catalog). **Behind Cloudflare Access** (email OTP + agent service token) |
+| `camunda-hub.leo6103.com` | `hub:8081` | Hub (Web Modeler, Catalog). Public, Keycloak login |
 | `camunda-ws.leo6103.com` | `hub-websockets:8060` | Hub realtime collaboration (browser websocket) |
-| `camunda-auth.leo6103.com` | `keycloak:18080` | OIDC login (`/auth/realms/camunda-platform`, public). `/auth/admin` and `/auth/realms/master` **behind Cloudflare Access** |
+| `camunda-auth.leo6103.com` | `keycloak:18080` | OIDC login (`/auth/realms/camunda-platform`, public). `/auth/admin` (admin console) is public too, protected only by the Keycloak admin password |
 | `camunda-identity.leo6103.com` | `identity:8084` | Management Identity |
-| `camunda-leo-idp-hub.leo6103.com` | `leo-idp-hub:8080` | Self-built IDP hub (`services/leo-idp-hub`), logs in with the same Keycloak realm. **Behind Cloudflare Access** |
+| `camunda-leo-idp-hub.leo6103.com` | `leo-idp-hub:8080` | Self-built IDP hub (`services/leo-idp-hub`), logs in with the same Keycloak realm. Public |
 | `camunda-erp.leo6103.com` | `legacy-erp:8080` | Fake legacy web ERP the RPA bot posts invoices into (`services/legacy-erp`, user `clerk`, password `LEGACY_ERP_PASSWORD` in `.creds/.env.platform`). **Behind Cloudflare Access** |
 | ~~`camunda-mail.leo6103.com`~~ | `mailpit:8025` | not routed (see below) |
 
@@ -87,7 +87,7 @@ Hub's IDP projects work on this stack with provider **OpenAI compatible**:
 ## Monitoring: runtime IDP metrics (Prometheus + Grafana)
 
 `prometheus` and `grafana` in `docker-compose.vps.yaml`, config in `.monitoring/` (all as code: scrape config, alert
-rules, datasource, dashboard). Grafana: https://camunda-grafana.leo6103.com (Cloudflare Access, then anonymous viewer;
+rules, datasource, dashboard). Grafana: https://camunda-grafana.leo6103.com (public, anonymous viewer;
 admin password `GRAFANA_ADMIN_PASSWORD` in `.creds/.env.platform`, shipped in its own `.env.grafana` so the platform
 `.env` does not change). Prometheus has no public route.
 

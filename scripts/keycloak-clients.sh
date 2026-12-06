@@ -17,7 +17,7 @@ CLIENTS="rpa-worker RPA_WORKER_CLIENT_SECRET
 leo-idp-hub-backend LEO_IDP_HUB_CLIENT_SECRET
 leo-idp-connector LEO_IDP_CONNECTOR_CLIENT_SECRET"
 
-# /auth/admin and /auth/realms/master sit behind Cloudflare Access: pass with the agent service token.
+# The agent service token headers are harmless now that no camunda-* host is behind Cloudflare Access (kept so it works if it comes back).
 CFA=(-H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET")
 ADMIN_TOKEN=$(curl -sf "${CFA[@]}" "$KC/realms/master/protocol/openid-connect/token" \
   --data-urlencode grant_type=password --data-urlencode client_id=admin-cli \

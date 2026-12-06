@@ -5,7 +5,7 @@
 //   node services/leo-idp-hub/e2e/e2e.mjs
 //
 // Auth: a service account of client leo-idp-hub-e2e (token carries audience leo-idp-hub, so the
-// backend validates it like a browser token). Cloudflare Access is passed with the agent service token.
+// backend validates it like a browser token). The Cloudflare Access service token headers are sent too (harmless without Access).
 import { readFileSync } from 'node:fs';
 
 const BASE = process.env.BASE_URL ?? 'https://camunda-leo-idp-hub.leo6103.com';

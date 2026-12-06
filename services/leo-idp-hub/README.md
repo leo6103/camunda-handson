@@ -168,7 +168,7 @@ node services/leo-idp-hub/e2e/e2e.mjs            # against https://camunda-leo-i
 scripts/redeploy.sh                  # rebuild + restart only this service on the VPS
 ```
 
-Deployed on the VPS as `camunda-leo-idp-hub.leo6103.com` (behind Cloudflare Access), see `platform/README.md`.
+Deployed on the VPS as `camunda-leo-idp-hub.leo6103.com` (public, Keycloak login), see `platform/README.md`.
 Runs in about 330 MB (JVM capped at 400 MB) plus 60 MB for its Postgres.
 
 ## Known limits (PoC)
