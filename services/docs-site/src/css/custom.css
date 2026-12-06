@@ -1,0 +1,28 @@
+/* Close to docs.camunda.io's reading layout: neutral page, dark text, one accent; Docusaurus classic does the rest. */
+:root {
+  --ifm-color-primary: #1f6feb;
+  --ifm-color-primary-dark: #1a64d4;
+  --ifm-color-primary-darker: #185ec8;
+  --ifm-color-primary-darkest: #144ea5;
+  --ifm-color-primary-light: #3a81ef;
+  --ifm-color-primary-lighter: #478af0;
+  --ifm-color-primary-lightest: #6ea3f3;
+  --ifm-font-family-base: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --ifm-code-font-size: 90%;
+  --ifm-navbar-shadow: none;
+  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.06);
+}
+[data-theme='dark'] {
+  --ifm-color-primary: #6ea3f3;
+  --ifm-color-primary-dark: #4f8ff1;
+  --ifm-color-primary-darker: #3f85f0;
+  --ifm-color-primary-darkest: #1467e6;
+  --ifm-color-primary-light: #8db7f5;
+  --ifm-color-primary-lighter: #9dc1f6;
+  --ifm-color-primary-lightest: #cbdffa;
+}
+.navbar { border-bottom: 1px solid var(--ifm-toc-border-color); }
+.markdown img { border: 1px solid var(--ifm-toc-border-color); border-radius: 8px; }
+.markdown video { width: 100%; border: 1px solid var(--ifm-toc-border-color); border-radius: 8px; }
+figure { margin: 1.5rem 0; }
+figcaption { font-size: 0.85rem; color: var(--ifm-color-emphasis-700); margin-top: 0.4rem; }

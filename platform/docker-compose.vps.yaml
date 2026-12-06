@@ -329,6 +329,14 @@ services:
       orchestration:
         condition: service_healthy
 
+  camunda-docs: # the write-up at camunda-docs.leo6103.com (services/docs-site: Docusaurus, served by nginx). Public.
+    build: ./services/docs-site
+    image: camunda-docs:local
+    container_name: camunda-docs
+    restart: unless-stopped
+    volumes: [camunda-docs-visits:/var/log/visits] # visits.log: one JSON line per page view, no IPs
+    networks: [camunda-platform]
+
   # Runtime IDP metrics (services/leo-idp-connector + leo-idp-hub): Prometheus scrapes inside Docker, Grafana shows
   # the "Leo IDP runtime" dashboard at camunda-grafana.leo6103.com (public, read-only). Config: .monitoring/.
   # Not on *common: neither needs the platform's .env secrets.
@@ -389,6 +397,7 @@ volumes:
   postgres-hub:
   prometheus:
   grafana:
+  camunda-docs-visits:
 
 networks:
   camunda-platform:

@@ -2,7 +2,9 @@
   "name": "camunda-handson",
   "private": true,
   "type": "module",
-  "workspaces": ["services/*"],
+  "workspaces": [
+    "services/legacy-erp"
+  ],
   "scripts": {
     "upstream": "scripts/fetch-upstream.sh",
     "patches": "scripts/export-patches.sh",

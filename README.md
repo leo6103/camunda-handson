@@ -17,6 +17,7 @@ npm run dev:up                   # lightweight local cluster (no auth) at http:/
 | `platform/` | Compose stack for the VPS, based on camunda-distributions 8.10 (see `platform/README.md`) |
 | `services/leo-idp-connector` | Our own IDP connector `leo:idp-extract:1` (evidence, verified quotes, per-field confidence), standalone runtime |
 | `services/leo-idp-hub` | Self-built IDP hub (Spring Boot + React/Carbon, Keycloak login): design, test, publish templates and build processes with them. PoC, see its README |
+| `services/docs-site` | The public write-up at camunda-docs.leo6103.com (one page, Docusaurus) |
 | `services/legacy-erp` | Fake 2003-era web ERP with no API, target of the RPA bot |
 | `services/rpa-worker` | Camunda RPA worker image + Chrome |
 | `processes/invoice-intake` | The demo: supplier invoices, the test corpus (`samples/`, `corpus.json`), the seed script that builds the "Supplier invoice" template in leo-idp-hub and its minimal process, and the RPA step kept for later (`rpa/`) |
