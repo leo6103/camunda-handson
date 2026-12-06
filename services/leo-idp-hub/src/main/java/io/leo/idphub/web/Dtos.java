@@ -1,0 +1,55 @@
+package io.leo.idphub.web;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import io.leo.idphub.idp.*;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/** What the API returns: entities mapped at the edge, no lazy loading or byte arrays leak out. */
+public final class Dtos {
+  private Dtos() {}
+
+  public record FieldDto(String name, FieldType type, String prompt, boolean required) {
+    static FieldDto of(Field f) {
+      return new FieldDto(f.name, f.type, f.prompt, f.required);
+    }
+  }
+
+  public record ProjectDto(UUID id, String name, String description, String extractorType, String modelId,
+      String createdBy, Instant createdAt, Instant updatedAt, List<FieldDto> fields) {
+    static ProjectDto of(Project p) {
+      return new ProjectDto(p.id, p.name, p.description, p.extractorType, p.modelId, p.createdBy, p.createdAt, p.updatedAt,
+          p.fields.stream().map(FieldDto::of).toList());
+    }
+  }
+
+  public record DocumentDto(UUID id, String fileName, String contentType, long sizeBytes, String uploadedBy,
+      Instant uploadedAt, Map<String, Object> expected) {}
+
+  public record RunDto(UUID id, UUID documentId, String modelId, String extractorType, String status, JsonNode raw,
+      JsonNode normalized, String error, Integer totalTokens, Long latencyMs, String processInstanceKey,
+      String operateUrl, String startedBy, Instant startedAt) {}
+
+  public record VersionDto(UUID id, int version, String templateId, String modelId, String extractorType,
+      Double accuracy, String publishedBy, Instant publishedAt) {
+    static VersionDto of(TemplateVersion t) {
+      return new VersionDto(t.id, t.version, t.templateId, t.modelId, t.extractorType, t.accuracy, t.publishedBy, t.publishedAt);
+    }
+  }
+
+  public record ProcessDto(UUID id, UUID templateVersionId, String processId, String processName,
+      String processDefinitionKey, int processVersion, String deployedBy, Instant deployedAt) {
+    static ProcessDto of(ProcessDeployment d) {
+      return new ProcessDto(d.id, d.templateVersionId, d.processId, d.processName, d.processDefinitionKey,
+          d.processVersion, d.deployedBy, d.deployedAt);
+    }
+  }
+
+  public record PublishRequest(Double accuracy) {}
+
+  public record CreateProcessRequest(String processId, String processName) {}
+
+  public record SaveFieldsRequest(List<IdpService.FieldInput> fields) {}
+}

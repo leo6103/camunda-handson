@@ -1,0 +1,38 @@
+server:
+  port: 8080
+  forward-headers-strategy: framework
+spring:
+  application.name: leo-idp-hub
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/leoidphub}
+    username: ${DB_USER:leoidphub}
+    password: ${DB_PASSWORD:leoidphub}
+  jpa:
+    open-in-view: false
+    hibernate.ddl-auto: validate
+  flyway.enabled: true
+  servlet.multipart:
+    max-file-size: 10MB
+    max-request-size: 12MB
+  security.oauth2.resourceserver.jwt:
+    # Keys are fetched over the internal network; the issuer check uses the public URL (KC_HOSTNAME).
+    jwk-set-uri: ${KEYCLOAK_JWKS_URL:http://keycloak:18080/auth/realms/camunda-platform/protocol/openid-connect/certs}
+management.endpoints.web.exposure.include: health
+
+leo:
+  keycloak:
+    url: ${KEYCLOAK_PUBLIC_URL:https://camunda-auth.leo6103.com/auth}
+    realm: ${KEYCLOAK_REALM:camunda-platform}
+    client-id: ${KEYCLOAK_FRONTEND_CLIENT_ID:leo-idp-hub}
+  camunda:
+    rest-url: ${CAMUNDA_REST_URL:http://orchestration:8080/v2}
+    token-url: ${CAMUNDA_TOKEN_URL:http://keycloak:18080/auth/realms/camunda-platform/protocol/openid-connect/token}
+    client-id: ${CAMUNDA_CLIENT_ID:leo-idp-hub-backend}
+    client-secret: ${CAMUNDA_CLIENT_SECRET:}
+    audience: ${CAMUNDA_AUDIENCE:orchestration-api}
+    operate-url: ${CAMUNDA_OPERATE_URL:https://camunda.leo6103.com/operate}
+    extraction-timeout: ${EXTRACTION_TIMEOUT:PT2M}
+  idp:
+    # What the cluster's OpenAI-compatible secrets point at. Only OpenAI features are offered.
+    models: ${IDP_MODELS:gpt-4.1,gpt-4.1-mini,gpt-4o,gpt-4o-mini}
+    extractors: pdfBox,multimodal

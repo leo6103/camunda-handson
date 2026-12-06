@@ -1,0 +1,137 @@
+package io.leo.idphub.idp;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import javax.xml.parsers.DocumentBuilderFactory;
+import org.junit.jupiter.api.Test;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
+
+class TemplateGeneratorTest {
+
+  final ObjectMapper json = new ObjectMapper();
+  final TemplateGenerator gen = new TemplateGenerator(json);
+
+  Map<String, JsonNode> byBinding(JsonNode template) {
+    Map<String, JsonNode> out = new HashMap<>();
+    for (JsonNode p : template.path("properties")) {
+      JsonNode b = p.path("binding");
+      out.put(b.path("type").asText() + ":" + b.path("name").asText(b.path("key").asText(b.path("property").asText())), p);
+    }
+    return out;
+  }
+
+  @Test
+  void elementTemplateUsesTheClusterConnectorAndHubSecrets() throws Exception {
+    Project p = Fixtures.invoiceProject();
+    JsonNode t = json.readTree(gen.elementTemplate(p, 3));
+    assertThat(t.path("id").asText()).isEqualTo("leo-idp-supplier-invoices-test-0f1e2d3c");
+    assertThat(t.path("version").asInt()).isEqualTo(3);
+    assertThat(t.path("elementType").path("value").asText()).isEqualTo("bpmn:ServiceTask");
+    Map<String, JsonNode> props = byBinding(t);
+    assertThat(props.get("zeebe:taskDefinition:type").path("value").asText()).isEqualTo(TemplateGenerator.CONNECTOR_TYPE);
+    assertThat(props.get("zeebe:input:ai.openAiEndpoint").path("value").asText()).isEqualTo("{{secrets.IDP_OPENAI_COMPATIBLE_ENDPOINT}}");
+    assertThat(props.get("zeebe:input:ai.openAiHeaders").path("value").asText()).isEqualTo("{{secrets.IDP_OPENAI_COMPATIBLE_HEADERS}}");
+    assertThat(props.get("zeebe:input:ai.type").path("value").asText()).isEqualTo("openAi");
+    assertThat(props.get("zeebe:input:extractor.type").path("value").asText()).isEqualTo("pdfBox");
+    assertThat(props.get("zeebe:input:input.converseData").path("value").asText()).isEqualTo("={\"modelId\": \"gpt-4.1\"}");
+    assertThat(props.get("zeebe:input:input.document").path("value").asText()).isEqualTo("=document");
+    assertThat(props.get("zeebe:taskHeader:resultExpression").path("value").asText()).startsWith("={").contains("extractionMissingFields");
+    assertThat(props.get("zeebe:taskHeader:errorExpression").path("value").asText()).contains("EXTRACTION_FAILED");
+    // every property is bound and every non-hidden one sits in a declared group
+    for (JsonNode prop : t.path("properties")) {
+      assertThat(prop.path("binding").path("type").asText()).isNotEmpty();
+      if (!prop.path("type").asText().equals("Hidden")) assertThat(prop.path("group").asText()).isIn("input", "output", "error", "retries");
+    }
+  }
+
+  Document parse(String xml) throws Exception {
+    DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
+    f.setNamespaceAware(true);
+    return f.newDocumentBuilder().parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+  }
+
+  @Test
+  void starterProcessAppliesTheTemplateWithTheSameValues() throws Exception {
+    Project p = Fixtures.invoiceProject();
+    TemplateVersion tv = new TemplateVersion();
+    tv.templateId = gen.templateId(p);
+    tv.version = 2;
+    Document doc = parse(gen.starterProcessXml(tv, p, "invoice-intake", "Invoice intake & <review>"));
+    String Z = "http://camunda.org/schema/zeebe/1.0", B = "http://www.omg.org/spec/BPMN/20100524/MODEL";
+    Element process = (Element) doc.getElementsByTagNameNS(B, "process").item(0);
+    assertThat(process.getAttribute("id")).isEqualTo("invoice-intake");
+    assertThat(process.getAttribute("name")).isEqualTo("Invoice intake & <review>");
+    Element task = (Element) doc.getElementsByTagNameNS(B, "serviceTask").item(0);
+    assertThat(task.getAttributeNS(Z, "modelerTemplate")).isEqualTo(tv.templateId);
+    assertThat(task.getAttributeNS(Z, "modelerTemplateVersion")).isEqualTo("2");
+
+    Map<String, String> inputs = new HashMap<>();
+    NodeList in = doc.getElementsByTagNameNS(Z, "input");
+    for (int i = 0; i < in.getLength(); i++) inputs.put(((Element) in.item(i)).getAttribute("target"), ((Element) in.item(i)).getAttribute("source"));
+    Map<String, String> headers = new HashMap<>();
+    NodeList hs = doc.getElementsByTagNameNS(Z, "header");
+    for (int i = 0; i < hs.getLength(); i++) headers.put(((Element) hs.item(i)).getAttribute("key"), ((Element) hs.item(i)).getAttribute("value"));
+
+    // the BPMN carries exactly what the template would set (XML escaping round-trips)
+    Map<String, JsonNode> props = byBinding(json.readTree(gen.elementTemplate(p, 2)));
+    assertThat(inputs.get("input.taxonomyItems")).isEqualTo(props.get("zeebe:input:input.taxonomyItems").path("value").asText());
+    assertThat(headers.get("resultExpression")).isEqualTo(props.get("zeebe:taskHeader:resultExpression").path("value").asText());
+    assertThat(headers.get("errorExpression")).isEqualTo(props.get("zeebe:taskHeader:errorExpression").path("value").asText());
+    assertThat(inputs).containsEntry("ai.openAiHeaders", TemplateGenerator.SECRET_HEADERS).containsEntry("input.document", "=document");
+  }
+
+  @Test
+  void testProcessIsWellFormed() throws Exception {
+    Document doc = parse(gen.testProcessXml());
+    assertThat(doc.getElementsByTagNameNS("http://www.omg.org/spec/BPMN/20100524/MODEL", "process").item(0)
+        .getAttributes().getNamedItem("id").getNodeValue()).isEqualTo(TemplateGenerator.TEST_PROCESS_ID);
+  }
+
+  @Test
+  void publishedVersionRebuildsTheProjectAsItWasPublished() {
+    Project live = Fixtures.invoiceProject();
+    TemplateVersion tv = new TemplateVersion();
+    tv.projectId = live.id;
+    tv.version = 1;
+    tv.templateId = gen.templateId(live);
+    tv.templateJson = gen.elementTemplate(live, 1);
+    tv.modelId = live.modelId;
+    tv.extractorType = live.extractorType;
+
+    Repositories.Projects repo = mock(Repositories.Projects.class);
+    when(repo.findById(live.id)).thenReturn(Optional.of(live));
+    IdpService svc = new IdpService(repo, null, null, null, null, null, gen, null, null, json);
+
+    // later edits to the live project must not change what the version deploys
+    live.fields.get(0).prompt = "changed after publishing";
+    live.fields.remove(3);
+
+    Project snap = svc.projectAsPublished(tv);
+    assertThat(snap.fields).extracting(f -> f.name).containsExactly("invoiceNumber", "totalAmount", "invoiceDate", "vatIncluded");
+    assertThat(snap.fields).extracting(f -> f.type).containsExactly(FieldType.STRING, FieldType.NUMBER, FieldType.DATE, FieldType.BOOLEAN);
+    assertThat(snap.fields).extracting(f -> f.required).containsExactly(true, true, false, false);
+    assertThat(snap.fields.get(0).prompt).isEqualTo("The invoiceNumber of the invoice.");
+    assertThat(gen.resultExpression(snap.fields)).isEqualTo(gen.resultExpression(Fixtures.invoiceProject().fields));
+  }
+
+  @Test
+  void matchingTypesExpectedValuesTheSameWay() throws Exception {
+    assertThat(ResultNormalizer.matches(FieldType.NUMBER, new java.math.BigDecimal("12480.00"), json.readTree("\"12,480\""))).isTrue();
+    assertThat(ResultNormalizer.matches(FieldType.STRING, "INV-1", json.readTree("\"inv-1\""))).isTrue();
+    assertThat(ResultNormalizer.matches(FieldType.BOOLEAN, true, json.readTree("\"yes\""))).isTrue();
+    assertThat(ResultNormalizer.matches(FieldType.DATE, "2026-11-30", json.readTree("\"2026-11-29\""))).isFalse();
+    assertThat(ResultNormalizer.matches(FieldType.STRING, null, json.readTree("null"))).isTrue();
+    assertThat(ResultNormalizer.matches(FieldType.STRING, null, json.readTree("\"x\""))).isFalse();
+  }
+}

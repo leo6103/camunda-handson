@@ -1,0 +1,181 @@
+package io.leo.idphub.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.leo.idphub.camunda.CamundaClient;
+import io.leo.idphub.idp.TemplateGenerator;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+/**
+ * The whole design-time loop over HTTP with a real database (H2) and a stubbed cluster:
+ * project -> fields -> document -> extract -> test case -> validate -> publish -> new process.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class ApiIntegrationTest {
+
+  @Autowired MockMvc mvc;
+  @Autowired ObjectMapper json;
+  @MockitoBean CamundaClient camunda;
+
+  final JwtRequestPostProcessor demo = jwt().jwt(j -> j.claim("preferred_username", "demo").claim("azp", "leo-idp-hub"));
+
+  @BeforeEach
+  void cluster() throws Exception {
+    when(camunda.uploadDocument(any(), anyString(), anyString())).thenReturn(json.readTree(
+        "{\"camunda.document.type\":\"camunda\",\"storeId\":\"in-memory\",\"documentId\":\"d-1\",\"metadata\":{}}"));
+    when(camunda.operateUrl(anyString())).thenAnswer(a -> "https://operate/processes/" + a.getArgument(0));
+  }
+
+  JsonNode body(org.springframework.test.web.servlet.ResultActions r) throws Exception {
+    return json.readTree(r.andReturn().getResponse().getContentAsString());
+  }
+
+  @Test
+  void apiNeedsALoginButConfigIsPublic() throws Exception {
+    mvc.perform(get("/api/projects")).andExpect(status().isUnauthorized());
+    mvc.perform(get("/api/public/config")).andExpect(status().isOk())
+        .andExpect(jsonPath("$.clientId").value("leo-idp-hub")).andExpect(jsonPath("$.realm").value("camunda-platform"));
+    mvc.perform(get("/api/me").with(demo)).andExpect(jsonPath("$.username").value("demo"))
+        .andExpect(jsonPath("$.models", hasItem("gpt-4.1")));
+  }
+
+  @Test
+  void rejectsUnknownModelsAndUnsafeFieldNames() throws Exception {
+    mvc.perform(post("/api/projects").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"name\":\"x\",\"modelId\":\"claude-opus\"}")).andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.message", containsString("unknown model")));
+    String id = body(mvc.perform(post("/api/projects").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"name\":\"Names\"}"))).path("id").asText();
+    mvc.perform(put("/api/projects/" + id + "/fields").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"fields\":[{\"name\":\"total amount\",\"type\":\"NUMBER\",\"prompt\":\"p\"}]}"))
+        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message", containsString("FEEL-safe")));
+    mvc.perform(put("/api/projects/" + id + "/fields").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"fields\":[{\"name\":\"a\",\"prompt\":\"p\"},{\"name\":\"a\",\"prompt\":\"q\"}]}"))
+        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message", containsString("duplicate")));
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void designTestPublishAndUseInANewProcess() throws Exception {
+    // 1. project + typed fields
+    JsonNode p = body(mvc.perform(post("/api/projects").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"name\":\"Invoice header\",\"description\":\"d\",\"modelId\":\"gpt-4.1-mini\",\"extractorType\":\"pdfBox\"}"))
+        .andExpect(status().isCreated()));
+    String pid = p.path("id").asText();
+    assertThat(p.path("createdBy").asText()).isEqualTo("demo");
+    mvc.perform(put("/api/projects/" + pid + "/fields").with(demo).contentType(MediaType.APPLICATION_JSON).content("""
+        {"fields":[{"name":"invoiceNumber","type":"STRING","prompt":"Invoice No.","required":true},
+                   {"name":"totalAmount","type":"NUMBER","prompt":"Grand total","required":true},
+                   {"name":"dueDate","type":"DATE","prompt":"Due date","required":false}]}"""))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.fields", hasSize(3)))
+        .andExpect(jsonPath("$.fields[1].type").value("NUMBER"));
+
+    // 2. document
+    byte[] pdf = "%PDF-1.4 fake".getBytes(StandardCharsets.UTF_8);
+    String did = body(mvc.perform(multipart("/api/projects/" + pid + "/documents")
+        .file(new MockMultipartFile("file", "acme.pdf", "application/pdf", pdf)).with(demo))
+        .andExpect(status().isCreated())).path("id").asText();
+    mvc.perform(get("/api/documents/" + did + "/content").with(demo))
+        .andExpect(status().isOk()).andExpect(content().bytes(pdf)).andExpect(content().contentType("application/pdf"));
+    mvc.perform(multipart("/api/projects/" + pid + "/documents")
+        .file(new MockMultipartFile("file", "a.docx", "application/msword", pdf)).with(demo))
+        .andExpect(status().isBadRequest());
+
+    // 3. extract through the (stubbed) cluster: messy answer, typed by the hub
+    when(camunda.createInstance(eq(TemplateGenerator.TEST_PROCESS_ID), anyMap(), eq(true), anyList())).thenReturn(json.readTree("""
+        {"processInstanceKey":"2251799813000001","variables":{
+          "extractedFields":{"invoiceNumber":" INV-2026-0412 ","totalAmount":"12,480.00 USD","dueDate":"next month"},
+          "extractionMetadata":{"totalTokenUsage":512}}}"""));
+    JsonNode run = body(mvc.perform(post("/api/projects/" + pid + "/documents/" + did + "/extract").with(demo)).andExpect(status().isOk()));
+    assertThat(run.path("status").asText()).isEqualTo("COMPLETED");
+    assertThat(run.path("normalized").path("data").path("invoiceNumber").asText()).isEqualTo("INV-2026-0412");
+    assertThat(run.path("normalized").path("data").path("totalAmount").decimalValue()).isEqualByComparingTo("12480");
+    assertThat(run.path("normalized").path("data").path("dueDate").isNull()).isTrue();
+    assertThat(run.path("totalTokens").asInt()).isEqualTo(512);
+    assertThat(run.path("operateUrl").asText()).endsWith("2251799813000001");
+
+    ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
+    verify(camunda).createInstance(eq(TemplateGenerator.TEST_PROCESS_ID), vars.capture(), eq(true), anyList());
+    assertThat(vars.getValue()).containsEntry("modelId", "gpt-4.1-mini").containsEntry("extractorType", "pdfBox").containsKey("document");
+    assertThat(vars.getValue().get("taxonomyItems").toString()).contains("Grand total").contains(TemplateFeelHint.NUMBER);
+    verify(camunda).deploy(argThat(m -> m.containsKey(TemplateGenerator.TEST_PROCESS_ID + ".bpmn")));
+
+    // 4. test case + validate: two of three fields match
+    mvc.perform(put("/api/documents/" + did + "/test-case").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"invoiceNumber\":\"inv-2026-0412\",\"totalAmount\":\"12480\",\"dueDate\":\"2026-12-28\"}"))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.expected.totalAmount").value("12480"));
+    JsonNode v = body(mvc.perform(post("/api/projects/" + pid + "/validate").with(demo)).andExpect(status().isOk()));
+    assertThat(v.path("documents").asInt()).isEqualTo(1);
+    assertThat(v.path("fieldsChecked").asInt()).isEqualTo(3);
+    assertThat(v.path("fieldsPassed").asInt()).isEqualTo(2);
+    assertThat(v.path("cases").path(0).path("checks").path(2).path("passed").asBoolean()).isFalse();
+
+    // a failing connector shows up as a FAILED run, not as a 500
+    when(camunda.createInstance(eq(TemplateGenerator.TEST_PROCESS_ID), anyMap(), eq(true), anyList())).thenReturn(json.readTree(
+        "{\"processInstanceKey\":\"2251799813000002\",\"variables\":{\"extractionError\":\"The model `abc` does not exist\"}}"));
+    mvc.perform(post("/api/projects/" + pid + "/documents/" + did + "/extract").with(demo))
+        .andExpect(jsonPath("$.status").value("FAILED")).andExpect(jsonPath("$.error", containsString("abc")));
+    mvc.perform(get("/api/projects/" + pid + "/runs").with(demo)).andExpect(jsonPath("$", hasSize(3)));
+
+    // 5. publish twice: versions 1 and 2, template downloadable
+    String v1 = body(mvc.perform(post("/api/projects/" + pid + "/versions").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"accuracy\":0.67}")).andExpect(status().isCreated()).andExpect(jsonPath("$.version").value(1))).path("id").asText();
+    mvc.perform(post("/api/projects/" + pid + "/versions").with(demo)).andExpect(jsonPath("$.version").value(2));
+    JsonNode tpl = body(mvc.perform(get("/api/versions/" + v1 + "/template").with(demo)).andExpect(status().isOk())
+        .andExpect(header().string("Content-Disposition", containsString("-v1.json"))));
+    assertThat(tpl.path("version").asInt()).isEqualTo(1);
+    assertThat(tpl.path("id").asText()).startsWith("leo-idp-invoice-header-");
+
+    // 6. new process from version 1, deployed to the (stubbed) cluster
+    when(camunda.deploy(argThat(m -> m.containsKey("invoice-intake.bpmn")))).thenReturn(json.readTree(
+        "{\"deployments\":[{\"processDefinition\":{\"processDefinitionKey\":\"2251799813009999\",\"processDefinitionVersion\":1}}]}"));
+    JsonNode proc = body(mvc.perform(post("/api/versions/" + v1 + "/processes").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"processId\":\"invoice-intake\",\"processName\":\"Invoice intake\"}")).andExpect(status().isCreated()));
+    assertThat(proc.path("processDefinitionKey").asText()).isEqualTo("2251799813009999");
+    String bpmn = mvc.perform(get("/api/processes/" + proc.path("id").asText() + "/bpmn").with(demo))
+        .andReturn().getResponse().getContentAsString();
+    assertThat(bpmn).contains("zeebe:modelerTemplate=\"" + tpl.path("id").asText() + "\"").contains("zeebe:modelerTemplateVersion=\"1\"");
+    mvc.perform(get("/api/projects/" + pid + "/processes").with(demo)).andExpect(jsonPath("$", hasSize(1)));
+    mvc.perform(post("/api/versions/" + v1 + "/processes").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"processId\":\"1 bad id\"}")).andExpect(status().isBadRequest());
+
+    // 7. start it with a document
+    when(camunda.createInstance(eq("invoice-intake"), anyMap(), eq(false), anyList()))
+        .thenReturn(json.readTree("{\"processInstanceKey\":\"2251799813012345\"}"));
+    mvc.perform(multipart("/api/processes/" + proc.path("id").asText() + "/instances")
+        .file(new MockMultipartFile("file", "acme.pdf", "application/pdf", pdf)).with(demo))
+        .andExpect(status().isCreated()).andExpect(jsonPath("$.processInstanceKey").value("2251799813012345"));
+
+    // cascade delete
+    mvc.perform(delete("/api/projects/" + pid).with(demo)).andExpect(status().isNoContent());
+    mvc.perform(get("/api/projects/" + pid).with(demo)).andExpect(status().isNotFound());
+  }
+
+  /** Keeps the assertion readable: the NUMBER hint is appended to prompts sent to the model. */
+  static final class TemplateFeelHint {
+    static final String NUMBER = "Answer with a number only";
+  }
+}
