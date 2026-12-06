@@ -19,3 +19,6 @@ platform/camunda-data/*
 
 # personal notes kept out of the public repo
 private/
+
+# local copies of the VPS databases (scripts/backup.sh): hold password hashes and secrets
+backups/

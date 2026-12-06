@@ -248,16 +248,15 @@ ready to plug in after it.
 
 ## What I learned
 
-- **Hub's permissions do not come from Keycloak.** A token with the right audience still got `403` from the public API:
-  Hub asks Management Identity for each token's permissions.
-- **Telling the model a rule made it hide the evidence.** "Allowed: USD, EUR, VND; otherwise null" turned a JPY invoice
-  into an empty field. Rules are now hints, and the check after extraction flags the real value.
-- **A metric that never counted the first event.** Prometheus' `increase()` misses the first value of a new series, so
-  the dashboard showed 1.457 runs instead of 6 and the failure alert never fired. Found by an end-to-end check.
+- Even after a few days of customising one feature, I am still struck by the core idea of Camunda: one model of the
+  process that business and developers both read, which keeps them on the same page however complex the work gets.
+- There are many ideas here I will borrow. And I believe Camunda has a lot of room in the AI era, where deterministic
+  workflows and non-deterministic, agentic ones have to work together.
 
 ## Limits and next steps
 
-- Certainty is the model's token probability, not a calibrated accuracy; 14 invented documents show behaviour, not
-  real-world accuracy. Next: calibrate per field on a labelled set.
-- The strongest trust signal is a cross-check with a system of record (PO amount, supplier master). Not built yet.
-- Reviewed production documents should flow back as test cases, pushed by the runtime rather than pulled.
+- I have not had much time to go deeper; the features above mostly need some polish.
+- One idea I would like to try: combine the LLM's answer with a document-AI model that returns bounding boxes, so
+  every field can be traced back to the exact spot on the page it came from.
+- For RPA: I have used agentic flows with Playwright to test in the browser, and I believe there is a lot more to
+  build on that side, given time.

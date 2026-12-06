@@ -125,3 +125,10 @@ Found by it: `increase()` lost the first value of every new series, so the dashb
 the failure alert never fired for a new template (each error code is a new series born at 1). Stats, table and the
 failure rule use the per-series delta instead. Prometheus mounts `.monitoring/` as a directory: a single-file mount kept
 the old rules after rsync (new inode).
+
+## Backups
+
+`scripts/backup.sh` copies the three databases that hold work (leo-idp-hub, Camunda Hub, Keycloak) and the docs
+visit log to `backups/<UTC time>/` on this machine (gitignored: password hashes and client secrets). Restore commands
+are at the top of the script. The leo-idp-hub demo can also be rebuilt from the repo with
+`node processes/invoice-intake/seed.mjs --reset`.
