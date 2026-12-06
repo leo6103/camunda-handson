@@ -13,6 +13,8 @@ public class ProcessDeployment {
   @Column(name = "process_name") public String processName;
   @Column(name = "process_definition_key") public String processDefinitionKey;
   @Column(name = "process_version") public int processVersion;
+  /** MINIMAL or REVIEW, see TemplateGenerator.starterProcessXml. */
+  public String layout = "MINIMAL";
   @Column(name = "bpmn_xml") public String bpmnXml;
   @Column(name = "deployed_by") public String deployedBy;
   @Column(name = "deployed_at") public Instant deployedAt = Instant.now();

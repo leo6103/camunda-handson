@@ -18,7 +18,7 @@ const BASE = process.env.BASE_URL ?? 'https://camunda-leo-idp-hub.leo6103.com';
 const GRAFANA = process.env.GRAFANA_URL ?? 'https://camunda-grafana.leo6103.com';
 const KC = process.env.KEYCLOAK_URL ?? 'https://camunda-auth.leo6103.com/auth/realms/camunda-platform/protocol/openid-connect/token';
 const VPS = process.env.VPS_HOST ?? 'leo-hetzner-vps-01';
-const SAMPLES = new URL('../../../processes/invoice-approval/samples/', import.meta.url);
+const DEMO = new URL('../../../processes/invoice-intake/', import.meta.url); // template.json, corpus.json, samples/
 const PRICE = { input: 2.0, output: 8.0 }; // gpt-4.1 per 1M tokens, the connector's default list price
 const cf = { 'CF-Access-Client-Id': process.env.CF_ACCESS_CLIENT_ID, 'CF-Access-Client-Secret': process.env.CF_ACCESS_CLIENT_SECRET };
 
@@ -31,6 +31,7 @@ function check(name, ok, detail = '') {
   return true;
 }
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
+const label = (i) => i.name;
 
 const bearer = (await (await fetch(KC, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
   body: new URLSearchParams({ grant_type: 'client_credentials', client_id: 'leo-idp-hub-e2e', client_secret: process.env.LEO_IDP_HUB_E2E_SECRET }) })).json()).access_token;
@@ -75,21 +76,24 @@ console.log(`leo-idp metrics e2e: ${BASE}, ${GRAFANA}, Prometheus on ${VPS}\n`);
 
 console.log('1. a new template, published, and a process built from it');
 const name = `e2e metrics ${new Date().toISOString().slice(0, 19)}`;
-const project = await api('POST', '/projects', { name, description: 'created by metrics-e2e.mjs', modelId: 'gpt-4.1', extractorType: 'pdfBox', confidenceThreshold: 0.05 });
-await api('PUT', `/projects/${project.id}/fields`, { fields: [
-  { name: 'invoiceNumber', type: 'STRING', prompt: 'The invoice number, labelled Invoice No.', required: true },
-  { name: 'totalAmount', type: 'NUMBER', prompt: 'Grand total of the invoice including tax', required: true }] });
+const tpl = JSON.parse(readFileSync(new URL('template.json', DEMO))); // the demo's own template, under another name
+const project = await api('POST', '/projects', { name, description: 'created by metrics-e2e.mjs', modelId: tpl.modelId, extractorType: tpl.extractorType, confidenceThreshold: tpl.confidenceThreshold });
+await api('PUT', `/projects/${project.id}/fields`, { fields: tpl.fields });
 const version = await api('POST', `/projects/${project.id}/versions`, { scope: 'WORKSPACE' });
 const T = version.templateId;
 const processId = `leo-metrics-${Date.now()}`;
-const proc = await api('POST', `/versions/${version.id}/processes`, { processId, processName: 'metrics e2e' });
+const proc = await api('POST', `/versions/${version.id}/processes`, { processId, processName: 'metrics e2e', layout: 'MINIMAL' });
 const bpmn = await api('GET', `/processes/${proc.id}/bpmn`, undefined, { raw: true });
 check('the generated process names its template to the connector', bpmn.includes(`key="leoTemplateId" value="${T}"`) && bpmn.includes('key="leoTemplateVersion" value="1"'), T);
 check('nothing is counted for the template yet', sumOf(scrape('leo-idp-connector:8080'), 'leo_idp_extractions_total', { template_id: T }) === 0);
 
-console.log('\n2. the corpus (e2e/corpus/manifest.json): every document with the route and error it must produce');
-const ROOT = new URL('../../../', import.meta.url);
-const corpus = JSON.parse(readFileSync(new URL('corpus/manifest.json', import.meta.url))).documents;
+console.log('\n2. the corpus (processes/invoice-intake/corpus.json) + one run with a model that does not exist');
+const ROOT = new URL('samples/', DEMO);
+const corpus = [
+  ...JSON.parse(readFileSync(new URL('corpus.json', DEMO))).documents.map((d) => ({ ...d, via: 'hub' })),
+  { file: 'acme-INV-2026-0412.pdf', contentType: 'application/pdf', via: 'bad-model', route: 'failed', error: 'OPENAI_ERROR', reasons: {},
+    tests: 'a good invoice through a copy of the process that asks for model gpt-4.1-does-not-exist (no tokens billed)' },
+];
 
 /** Runs a shell snippet in the hub's container with $T = a cluster token of the hub's own client (its env has the secret). */
 function cluster(snippet) {
@@ -134,7 +138,7 @@ for (const doc of corpus) {
     await sleep(3000);
     inst = await api('GET', `/instances/${processInstanceKey}`);
     const path = inst.elements.map((e) => e.name);
-    if (inst.state === 'COMPLETED' || path.includes('Review extraction') || inst.incidents.length) break;
+    if (inst.state === 'COMPLETED' || inst.incidents.length) break; // MINIMAL: every route ends the instance
   }
   // the variables are exported a little after the element: wait for the extraction result to be readable
   for (let i = 0; i < 10 && !inst.variables.extractionMetadata && !inst.variables.extractionErrorCode; i++) {
@@ -142,8 +146,8 @@ for (const doc of corpus) {
     inst = await api('GET', `/instances/${processInstanceKey}`);
   }
   const path = inst.elements.map((e) => e.name);
-  const got = { ...doc, name, key: processInstanceKey, path, vars: inst.variables, straight: path.includes('Data extracted'),
-    review: path.includes('Review extraction'), code: inst.variables.extractionErrorCode ?? null };
+  const got = { ...doc, name, key: processInstanceKey, path, vars: inst.variables, straight: path.includes('Data ready'),
+    review: path.includes('Needs a check') || path.includes('Extraction failed'), code: inst.variables.extractionErrorCode ?? null };
   instances.push(got);
   console.log(`        ${name.padEnd(34)} ${String(path.slice(-1)[0] ?? '?').padEnd(18)} ${got.code ?? ''}${doc.via === 'bad-model' ? '  (bad-model process)' : ''}`);
 }
@@ -165,8 +169,14 @@ const truth = {
 };
 check('every document settled on one route', instances.every((i) => i.straight !== i.review), JSON.stringify(truth));
 for (const i of instances)
-  check(`${i.name}: ${i.route}${i.error ? ', ' + i.error : ''} as the manifest says`,
-    (i.route === 'straight' ? i.straight : i.review) && i.code === i.error, i.code ? String(i.vars.extractionError).slice(0, 70) : '');
+  if (i.route) {
+    const flags = { REQUIRED_MISSING: i.vars.extractionMissingFields ?? [], PATTERN_MISMATCH: i.vars.extractionInvalidFields ?? [], NOT_ALLOWED_VALUE: i.vars.extractionInvalidFields ?? [] };
+    const reasonsOk = Object.entries(i.reasons ?? {}).every(([field, why]) => flags[why]?.includes(field));
+    const routeOk = i.route === 'ready' ? i.straight : i.route === 'failed' ? i.code !== null : i.review && !i.code;
+    check(`${i.name}: ${i.route}${i.error ? ' ' + i.error : ''}${Object.keys(i.reasons ?? {}).length ? ' ' + JSON.stringify(i.reasons) : ''}`,
+      routeOk && i.code === i.error && reasonsOk,
+      i.code ? String(i.vars.extractionError).slice(0, 60) : !routeOk || !reasonsOk ? `got ${i.path.slice(-1)[0]}, missing ${JSON.stringify(i.vars.extractionMissingFields)}, invalid ${JSON.stringify(i.vars.extractionInvalidFields)}, low ${JSON.stringify(i.vars.extractionLowConfidenceFields)}` : '');
+  } else console.log(`  info  ${i.name}: no promise (${i.tests}) -> ${i.path.slice(-1)[0]}, ${JSON.stringify(i.vars.extractedData ?? {})}`);
 check('tokens are split into input and output', truth.input > 0 && truth.output > 0 && instances.every((i) => !i.vars.extractionMetadata
   || i.vars.extractionMetadata.inputTokens + i.vars.extractionMetadata.outputTokens === i.vars.extractionMetadata.tokenUsage));
 check('failed runs used no tokens', instances.filter((i) => i.code).every((i) => !i.vars.extractionMetadata));

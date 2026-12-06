@@ -20,8 +20,9 @@ class PromptsTest {
     String text = Prompts.fieldList(List.of(
         new FieldSpec("status", "STRING", "Payment status", false, null, List.of("Paid", "Unpaid")),
         new FieldSpec("reference", "STRING", "The reference", true, "^INV-[0-9]+$", null)));
-    assertThat(text).contains("- status (STRING): Payment status Allowed values: Paid | Unpaid. Use null if none of them applies.")
-        .contains("- reference (STRING), required: The reference The value must match the regular expression ^INV-[0-9]+$.");
+    assertThat(text).contains("- status (STRING): Payment status Expected values: Paid | Unpaid; write it as one of them when the document means one of them, otherwise return what the document states.")
+        .contains("- reference (STRING), required: The reference Usual format (regular expression): ^INV-[0-9]+$; if the document states it differently, return it as printed.")
+        .doesNotContain("Use null if none");
   }
 
   @Test

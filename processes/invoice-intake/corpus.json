@@ -1,0 +1,230 @@
+{
+  "description": "Answer sheet of samples/: expected values for the Supplier invoice template (template.json), the route of the minimal process (ready = Data ready, check = Needs a check, failed = Extraction failed, null = no promise: a hard case to look at in Validate), the flag reasons and the connector error. testCase: uploaded with its expected values as a test case by seed.mjs.",
+  "documents": [
+    {
+      "file": "acme-INV-2026-0412.pdf",
+      "contentType": "application/pdf",
+      "tests": "clean USD invoice, one page",
+      "expected": {
+        "supplier": "ACME Components Ltd.",
+        "invoiceNumber": "INV-2026-0412",
+        "purchaseOrder": "PO-55120",
+        "totalAmount": 12480,
+        "currency": "USD"
+      },
+      "route": "ready",
+      "reasons": {},
+      "error": null,
+      "testCase": true
+    },
+    {
+      "file": "globex-INV-1001.pdf",
+      "contentType": "application/pdf",
+      "tests": "clean USD invoice, short",
+      "expected": {
+        "supplier": "Globex Office Supplies",
+        "invoiceNumber": "INV-1001",
+        "purchaseOrder": "PO-55201",
+        "totalAmount": 640,
+        "currency": "USD"
+      },
+      "route": "ready",
+      "reasons": {},
+      "error": null,
+      "testCase": true
+    },
+    {
+      "file": "soylent-SP-INV-88.pdf",
+      "contentType": "application/pdf",
+      "tests": "VAT 10%: the total is the amount with tax, not the subtotal",
+      "expected": {
+        "supplier": "Soylent Packaging JSC",
+        "invoiceNumber": "SP-INV-88",
+        "purchaseOrder": "PO-55233",
+        "totalAmount": 2101,
+        "currency": "USD"
+      },
+      "route": "ready",
+      "reasons": {},
+      "error": null,
+      "testCase": true
+    },
+    {
+      "file": "minhphat-MP-2026-117.pdf",
+      "contentType": "application/pdf",
+      "tests": "Vietnamese labels and a VND amount written 125.400.000 (dots as thousands separators)",
+      "expected": {
+        "supplier": "Cong ty TNHH Minh Phat",
+        "invoiceNumber": "MP-2026-117",
+        "purchaseOrder": "PO-55250",
+        "totalAmount": 125400000,
+        "currency": "VND"
+      },
+      "route": null,
+      "reasons": {},
+      "error": null,
+      "testCase": true
+    },
+    {
+      "file": "bluth-BC-7731.pdf",
+      "contentType": "application/pdf",
+      "tests": "EUR, two pages: the total is on page 2 (evidence must say page 2)",
+      "expected": {
+        "supplier": "Bluth Company GmbH",
+        "invoiceNumber": "BC-7731",
+        "purchaseOrder": "PO-55260",
+        "totalAmount": 5164.6,
+        "currency": "EUR"
+      },
+      "route": "ready",
+      "reasons": {},
+      "error": null,
+      "testCase": true
+    },
+    {
+      "file": "wonka-WI-3300.pdf",
+      "contentType": "application/pdf",
+      "tests": "no purchase order: an optional field is empty, the document is still fine",
+      "expected": {
+        "supplier": "Wonka Industries",
+        "invoiceNumber": "WI-3300",
+        "purchaseOrder": null,
+        "totalAmount": 380,
+        "currency": "USD"
+      },
+      "route": "ready",
+      "reasons": {},
+      "error": null,
+      "testCase": true
+    },
+    {
+      "file": "initrode-IN-5521.pdf",
+      "contentType": "application/pdf",
+      "tests": "a 5% discount: the amount due is after the discount",
+      "expected": {
+        "supplier": "Initrode Systems",
+        "invoiceNumber": "IN-5521",
+        "purchaseOrder": "PO-55271",
+        "totalAmount": 5320,
+        "currency": "USD"
+      },
+      "route": null,
+      "reasons": {},
+      "error": null,
+      "testCase": true
+    },
+    {
+      "file": "stark-SIS-9001.pdf",
+      "contentType": "application/pdf",
+      "tests": "a large amount (over the legacy ERP's 50,000 limit): fine to extract, the future RPA step will be refused",
+      "expected": {
+        "supplier": "Stark Industrial Supply",
+        "invoiceNumber": "SIS-9001",
+        "purchaseOrder": "PO-55300",
+        "totalAmount": 64800,
+        "currency": "USD"
+      },
+      "route": "ready",
+      "reasons": {},
+      "error": null,
+      "testCase": true
+    },
+    {
+      "file": "tyrell-TC-0815-jpy.pdf",
+      "contentType": "application/pdf",
+      "tests": "currency JPY: not an allowed value (USD, EUR, VND)",
+      "expected": {
+        "supplier": "Tyrell Corporation KK",
+        "invoiceNumber": "TC-0815",
+        "purchaseOrder": "PO-55280",
+        "totalAmount": 344000,
+        "currency": "JPY"
+      },
+      "route": "check",
+      "reasons": {
+        "currency": "NOT_ALLOWED_VALUE"
+      },
+      "error": null,
+      "testCase": true
+    },
+    {
+      "file": "cyberdyne-7781.pdf",
+      "contentType": "application/pdf",
+      "tests": "invoice number \"#7781\" breaks the pattern of invoice numbers",
+      "expected": {
+        "supplier": "Cyberdyne Systems",
+        "invoiceNumber": "#7781",
+        "purchaseOrder": "PO-55290",
+        "totalAmount": 2400,
+        "currency": "USD"
+      },
+      "route": "check",
+      "reasons": {
+        "invoiceNumber": "PATTERN_MISMATCH"
+      },
+      "error": null,
+      "testCase": true
+    },
+    {
+      "file": "hooli-delivery-note-DN-552.pdf",
+      "contentType": "application/pdf",
+      "tests": "not an invoice: no invoice number, no total (required fields missing)",
+      "expected": {
+        "supplier": "Hooli Hardware Trading",
+        "invoiceNumber": null,
+        "purchaseOrder": null,
+        "totalAmount": null,
+        "currency": null
+      },
+      "route": "check",
+      "reasons": {
+        "invoiceNumber": "REQUIRED_MISSING",
+        "totalAmount": "REQUIRED_MISSING"
+      },
+      "error": null,
+      "testCase": true
+    },
+    {
+      "file": "globex-INV-1001-scan.pdf",
+      "contentType": "application/pdf",
+      "tests": "a scan (image only, no text layer): Fast extract cannot read it, Multimodal can",
+      "expected": {
+        "supplier": "Globex Office Supplies",
+        "invoiceNumber": "INV-1001",
+        "purchaseOrder": "PO-55201",
+        "totalAmount": 640,
+        "currency": "USD"
+      },
+      "route": "failed",
+      "error": "NO_TEXT_LAYER",
+      "reasons": {},
+      "testCase": false
+    },
+    {
+      "file": "globex-INV-1001-photo.png",
+      "contentType": "image/png",
+      "tests": "a photo: Fast extract reads PDFs only, Multimodal reads it",
+      "expected": {
+        "supplier": "Globex Office Supplies",
+        "invoiceNumber": "INV-1001",
+        "purchaseOrder": "PO-55201",
+        "totalAmount": 640,
+        "currency": "USD"
+      },
+      "route": "failed",
+      "error": "UNSUPPORTED_DOCUMENT",
+      "reasons": {},
+      "testCase": false
+    },
+    {
+      "file": "vandelay-corrupt-scan.pdf",
+      "contentType": "application/pdf",
+      "tests": "80 bytes of junk with a PDF header",
+      "expected": null,
+      "route": "failed",
+      "error": "PDF_UNREADABLE",
+      "reasons": {},
+      "testCase": false
+    }
+  ]
+}

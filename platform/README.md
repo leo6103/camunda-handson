@@ -22,7 +22,6 @@ changed vs upstream: `diff -r upstream/camunda-distributions/docker-compose/vers
 | `camunda-ws.leo6103.com` | `hub-websockets:8060` | Hub realtime collaboration (browser websocket) |
 | `camunda-auth.leo6103.com` | `keycloak:18080` | OIDC login (`/auth/realms/camunda-platform`, public). `/auth/admin` and `/auth/realms/master` **behind Cloudflare Access** |
 | `camunda-identity.leo6103.com` | `identity:8084` | Management Identity |
-| `camunda-idp.leo6103.com` | `idp-studio:8080` | IDP Studio (preview UI, `services/idp-studio`). **Behind Cloudflare Access** |
 | `camunda-leo-idp-hub.leo6103.com` | `leo-idp-hub:8080` | Self-built IDP hub (`services/leo-idp-hub`), logs in with the same Keycloak realm. **Behind Cloudflare Access** |
 | `camunda-erp.leo6103.com` | `legacy-erp:8080` | Fake legacy web ERP the RPA bot posts invoices into (`services/legacy-erp`, user `clerk`, password `LEGACY_ERP_PASSWORD` in `.creds/.env.platform`). **Behind Cloudflare Access** |
 | ~~`camunda-mail.leo6103.com`~~ | `mailpit:8025` | not routed (see below) |
@@ -49,10 +48,8 @@ What the VPS file changes vs `docker-compose-full.yaml`:
 - Mailpit is not routed publicly (it shows every mail Hub sends). Open it with
   `ssh -L 8025:localhost:8025 leo-hetzner-vps-01` + `docker exec`… or re-add the route behind Cloudflare Access.
 
-- `order-workers` (built from `services/order-workers` on the VPS) authenticates with its own Keycloak client
-  `order-workers` (client_credentials, aud `orchestration-api`), least privilege: only
-  `PROCESS_DEFINITION:UPDATE_PROCESS_INSTANCE` on `Process_03mf8xx` (enough to activate/complete/fail its jobs;
-  it cannot start instances or deploy). Verified: starting an instance with it returns 403.
+- Machine clients get least privilege: e.g. a job worker needs only `PROCESS_DEFINITION:UPDATE_PROCESS_INSTANCE`
+  on its process to activate/complete/fail jobs (it cannot start instances or deploy).
 
 ### Adding another machine client
 1. Add `<client-id> <SECRET_VAR>` to `CLIENTS` in `scripts/keycloak-clients.sh` and the secret name to the

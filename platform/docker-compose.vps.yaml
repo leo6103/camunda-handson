@@ -234,37 +234,6 @@ services:
       retries: 5
     networks: [hub]
 
-  order-workers: # our Node job workers (services/order-workers); own Keycloak client order-workers, least-privilege authz
-    <<: *common
-    build: ./services/order-workers
-    image: order-workers:local
-    container_name: order-workers
-    env_file: []
-    environment:
-      CAMUNDA_REST_URL: http://orchestration:8080/v2
-      CAMUNDA_AUTH: oauth
-      CAMUNDA_OAUTH_URL: http://keycloak:18080/auth/realms/camunda-platform/protocol/openid-connect/token
-      CAMUNDA_CLIENT_ID: order-workers
-      CAMUNDA_CLIENT_SECRET: ${ORDER_WORKERS_CLIENT_SECRET}
-      CAMUNDA_TOKEN_AUDIENCE: orchestration-api
-      PROCESS_ID: Process_03mf8xx
-      WORKER_NAME: order-workers-vps
-      LOG_LEVEL: info
-    volumes:
-      - worker-state:/app/state
-    networks: [camunda-platform]
-    depends_on:
-      orchestration:
-        condition: service_healthy
-
-  idp-studio: # IDP building block UI (services/idp-studio). Preview: static UI, actions inactive.
-    <<: *common
-    build: ./services/idp-studio
-    image: idp-studio:local
-    container_name: idp-studio
-    env_file: []
-    networks: [camunda-platform]
-
   legacy-erp: # fake 2003-era web ERP with no API (services/legacy-erp); the RPA bot posts invoices through its screens
     <<: *common
     build: ./services/legacy-erp
@@ -412,7 +381,6 @@ services:
 
 volumes:
   orchestration:
-  worker-state:
   legacy-erp-state:
   leo-idp-hub-db:
   camunda-data:

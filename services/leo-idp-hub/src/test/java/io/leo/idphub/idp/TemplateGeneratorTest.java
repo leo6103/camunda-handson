@@ -174,4 +174,36 @@ class TemplateGeneratorTest {
     assertThat(ResultNormalizer.matches(FieldType.STRING, null, json.readTree("null"))).isTrue();
     assertThat(ResultNormalizer.matches(FieldType.STRING, null, json.readTree("\"x\""))).isFalse();
   }
+
+  @Test
+  void theMinimalProcessHasOneTaskThreeEndsAndAPlaceToExtend() throws Exception {
+    Project p = Fixtures.invoiceProject();
+    TemplateVersion tv = new TemplateVersion();
+    tv.templateId = gen.templateId(p);
+    tv.version = 1;
+    String B = "http://www.omg.org/spec/BPMN/20100524/MODEL";
+    Document doc = parse(gen.starterProcessXml(tv, p, "invoice-intake", "Invoice intake", TemplateGenerator.Layout.MINIMAL));
+    assertThat(doc.getElementsByTagNameNS(B, "serviceTask").getLength()).isEqualTo(1);
+    assertThat(doc.getElementsByTagNameNS(B, "userTask").getLength()).isZero();
+    java.util.List<String> ends = new java.util.ArrayList<>();
+    NodeList e = doc.getElementsByTagNameNS(B, "endEvent");
+    for (int i = 0; i < e.getLength(); i++) ends.add(((Element) e.item(i)).getAttribute("id"));
+    assertThat(ends).containsExactlyInAnyOrder("End_Extracted", "End_NeedsCheck", "End_Failed");
+    // the gateway's "yes" flow is the extension point: it goes straight to End_Extracted, the docs say so
+    Element complete = null;
+    NodeList flows = doc.getElementsByTagNameNS(B, "sequenceFlow");
+    for (int i = 0; i < flows.getLength(); i++) if (((Element) flows.item(i)).getAttribute("id").equals("F_Complete")) complete = (Element) flows.item(i);
+    assertThat(complete.getAttribute("targetRef")).isEqualTo("End_Extracted");
+    assertThat(doc.getElementsByTagNameNS(B, "documentation").item(0).getTextContent()).contains("F_Complete").contains("extractedData");
+    // every element in the diagram
+    assertThat(doc.getElementsByTagNameNS("http://www.omg.org/spec/BPMN/20100524/DI", "BPMNShape").getLength()).isEqualTo(7);
+  }
+
+  @Test
+  void stpCountsTheMinimalEndsAsNotStraightThrough() throws Exception {
+    Map<String, Long> r = StpMetrics.routes(json.readTree("""
+        {"items":[{"elementId":"End_Extracted","completed":5},{"elementId":"End_NeedsCheck","completed":2},
+                  {"elementId":"End_Failed","completed":1},{"elementId":"Boundary_Failed","completed":1},{"elementId":"Task_Extract","active":1}]}"""));
+    assertThat(r).containsEntry("straight_through", 5L).containsEntry("review", 3L).containsEntry("extraction_failed", 1L).containsEntry("in_flight", 1L);
+  }
 }

@@ -9,4 +9,4 @@ so Robot Framework scripts can drive web apps headless. Runs on the VPS next to 
 - Scripts get `LEGACY_ERP_URL`, `LEGACY_ERP_USER`, `LEGACY_ERP_PASSWORD` from the container environment
   (`.env.rpa` on the VPS, written by `scripts/deploy.sh` from `.creds/.env.platform`). The worker's
   secrets backend is the SaaS one, so env vars are the self-managed route.
-- The script itself is deployed to the cluster as a `.rpa` resource (see `processes/invoice-approval`).
+- The script itself is deployed to the cluster as a `.rpa` resource (see `processes/invoice-intake/rpa`).

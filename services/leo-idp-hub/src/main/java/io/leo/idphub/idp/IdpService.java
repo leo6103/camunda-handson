@@ -482,12 +482,17 @@ public class IdpService {
    */
   @Transactional
   public ProcessDeployment createProcess(UUID templateVersionId, String processId, String processName, String user) {
+    return createProcess(templateVersionId, processId, processName, TemplateGenerator.Layout.MINIMAL, user);
+  }
+
+  @Transactional
+  public ProcessDeployment createProcess(UUID templateVersionId, String processId, String processName, TemplateGenerator.Layout layout, String user) {
     TemplateVersion tv = version(templateVersionId);
     if (!tv.templateJson.contains(TemplateGenerator.CONNECTOR_TYPE))
       throw bad("version " + tv.version + " was published for the previous connector (io.camunda:idp-unstructured...): publish a new version to build a process from it");
     if (processId == null || !processId.matches("[A-Za-z_][A-Za-z0-9_.-]{0,100}")) throw bad("process id must be a valid BPMN id");
     Project snapshot = projectAsPublished(tv);
-    String xml = generator.starterProcessXml(tv, snapshot, processId, processName == null || processName.isBlank() ? processId : processName);
+    String xml = generator.starterProcessXml(tv, snapshot, processId, processName == null || processName.isBlank() ? processId : processName, layout);
     JsonNode res = camunda.deploy(Map.of(processId + ".bpmn", xml.getBytes(StandardCharsets.UTF_8)));
     JsonNode def = null;
     for (JsonNode d : res.path("deployments")) if (d.hasNonNull("processDefinition")) def = d.get("processDefinition");
@@ -495,6 +500,7 @@ public class IdpService {
     ProcessDeployment pd = new ProcessDeployment();
     pd.templateVersionId = tv.id;
     pd.processId = processId;
+    pd.layout = layout.name();
     pd.processName = processName == null || processName.isBlank() ? processId : processName;
     pd.processDefinitionKey = def.path("processDefinitionKey").asText();
     pd.processVersion = def.path("processDefinitionVersion").asInt();

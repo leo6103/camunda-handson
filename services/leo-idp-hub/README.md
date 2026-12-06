@@ -80,6 +80,13 @@ A value that breaks a rule is **kept** (so the reviewer sees what the model said
 which becomes null. The connector also tells the model the rules in the prompt (`leo-idp-connector` >= this version;
 fields without rules produce the same JSON as before, so an older connector keeps working until rules are used).
 
+## Generated processes
+*Create process from template* offers two shapes. **Minimal** (default): extract, then *Data ready* when nothing is
+flagged, *Needs a check* otherwise, *Extraction failed* on a connector error; the place to add the next step (an RPA
+posting) is the `yes` flow before *Data ready*, reading `extractedData.*`. **With review**: flagged and failed documents
+go to a *Review extraction* user task (group `reviewers`). STP counts *Data ready* against the rest in both.
+The demo built this way: `processes/invoice-intake`.
+
 ## Review, test cases and model comparison
 
 - **Review queue** (`GET /api/projects/{id}/review`): the latest extraction per document that a person made in the hub

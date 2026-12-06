@@ -121,18 +121,6 @@ camunda:
       # job activate/complete/fail checks PROCESS_DEFINITION:UPDATE_PROCESS_INSTANCE
       # (see zeebe/engine/.../job/JobBatchActivateAuthorizationTest in upstream/camunda).
       authorizations:
-        - ownerType: CLIENT
-          ownerId: order-workers
-          resourceType: PROCESS_DEFINITION
-          resourceId: Process_03mf8xx
-          permissions:
-            - UPDATE_PROCESS_INSTANCE
-        - ownerType: CLIENT
-          ownerId: order-workers
-          resourceType: PROCESS_DEFINITION
-          resourceId: invoice-approval
-          permissions:
-            - UPDATE_PROCESS_INSTANCE
         # RPA scripts upload screenshots as documents
         - ownerType: CLIENT
           ownerId: rpa-worker

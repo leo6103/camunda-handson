@@ -244,7 +244,14 @@ public class ApiController {
   @PostMapping("/versions/{id}/processes")
   @ResponseStatus(HttpStatus.CREATED)
   public ProcessDto createProcess(@PathVariable UUID id, @RequestBody CreateProcessRequest req, @AuthenticationPrincipal Jwt jwt) {
-    return ProcessDto.of(idp.createProcess(id, req.processId(), req.processName(), user(jwt)));
+    io.leo.idphub.idp.TemplateGenerator.Layout layout;
+    try {
+      layout = req.layout() == null || req.layout().isBlank() ? io.leo.idphub.idp.TemplateGenerator.Layout.MINIMAL
+          : io.leo.idphub.idp.TemplateGenerator.Layout.valueOf(req.layout().toUpperCase(java.util.Locale.ROOT));
+    } catch (IllegalArgumentException e) {
+      throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST, "layout must be MINIMAL or REVIEW");
+    }
+    return ProcessDto.of(idp.createProcess(id, req.processId(), req.processName(), layout, user(jwt)));
   }
 
   @GetMapping("/projects/{id}/processes")

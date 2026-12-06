@@ -41,17 +41,18 @@ public final class Dtos {
   }
 
   public record ProcessDto(UUID id, UUID templateVersionId, String processId, String processName,
-      String processDefinitionKey, int processVersion, String deployedBy, Instant deployedAt) {
+      String processDefinitionKey, int processVersion, String deployedBy, Instant deployedAt, String layout) {
     static ProcessDto of(ProcessDeployment d) {
       return new ProcessDto(d.id, d.templateVersionId, d.processId, d.processName, d.processDefinitionKey,
-          d.processVersion, d.deployedBy, d.deployedAt);
+          d.processVersion, d.deployedBy, d.deployedAt, d.layout);
     }
   }
 
   /** scope: WORKSPACE or ORGANIZATION (default), the two entries of Hub's Publish menu. */
   public record PublishRequest(Double accuracy, String scope) {}
 
-  public record CreateProcessRequest(String processId, String processName) {}
+  /** layout: MINIMAL (default) or REVIEW, see TemplateGenerator.Layout. */
+  public record CreateProcessRequest(String processId, String processName, String layout) {}
 
   public record SaveFieldsRequest(List<IdpService.FieldInput> fields) {}
 

@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 
 const BASE = process.env.BASE_URL ?? 'https://camunda-leo-idp-hub.leo6103.com';
 const KC = process.env.KEYCLOAK_URL ?? 'https://camunda-auth.leo6103.com/auth/realms/camunda-platform/protocol/openid-connect/token';
-const SAMPLES = new URL('../../../processes/invoice-approval/samples/', import.meta.url);
+const SAMPLES = new URL('../../../processes/invoice-intake/samples/', import.meta.url);
 const cf = process.env.CF_ACCESS_CLIENT_ID
   ? { 'CF-Access-Client-Id': process.env.CF_ACCESS_CLIENT_ID, 'CF-Access-Client-Secret': process.env.CF_ACCESS_CLIENT_SECRET } : {};
 
@@ -124,7 +124,7 @@ check('template carries the three typed fields', JSON.parse(prop('fields').value
 // editing the project afterwards must not change what version 1 deploys
 await api('PUT', `/projects/${project.id}/fields`, { fields: [{ name: 'onlyOne', type: 'STRING', prompt: 'changed', required: true }] });
 const processId = `leo-e2e-${Date.now()}`;
-const proc = await api('POST', `/versions/${v1.id}/processes`, { processId, processName: 'e2e intake' });
+const proc = await api('POST', `/versions/${v1.id}/processes`, { processId, processName: 'e2e intake', layout: 'REVIEW' });
 check('process generated from v1 and deployed', proc.processDefinitionKey && proc.processVersion >= 1, `(${processId} key ${proc.processDefinitionKey})`);
 const bpmn = await api('GET', `/processes/${proc.id}/bpmn`, undefined, { raw: true });
 check('process has the template applied, with the published fields (not the later edit)',
@@ -191,7 +191,7 @@ const v2 = await api('POST', `/projects/${project.id}/versions`, {});
 const tpl2 = JSON.parse(await api('GET', `/versions/${v2.id}/template`, undefined, { raw: true }));
 check('version 2 carries the strict threshold in the template', tpl2.properties.find((p) => p.binding?.key === 'leoConfidenceThreshold').value === '1.0'
   && tpl2.properties.find((p) => p.binding?.key === 'resultExpression').value.includes('d.confidence < 1.0'));
-const proc2 = await api('POST', `/versions/${v2.id}/processes`, { processId: processId + '-strict', processName: 'e2e strict' });
+const proc2 = await api('POST', `/versions/${v2.id}/processes`, { processId: processId + '-strict', processName: 'e2e strict', layout: 'REVIEW' });
 const strict = await runProcess2(proc2, 'acme-INV-2026-0412.pdf');
 const details = strict.variables.extractionDetails;
 const expectLow = Object.entries(details).filter(([n, d]) => strict.variables.extractedData[n] != null && ((d.confidence != null && d.confidence < 1.0) || d.grounded === false)).map(([n]) => n).sort();

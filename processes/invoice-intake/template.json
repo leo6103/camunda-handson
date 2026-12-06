@@ -1,0 +1,19 @@
+{
+  "name": "Supplier invoice",
+  "description": "Header of a supplier invoice. The field names are the inputs of the RPA script rpa/post-invoice-legacy-erp.robot, so a later RPA step reads extractedData.* as is.",
+  "modelId": "gpt-4.1",
+  "extractorType": "pdfBox",
+  "confidenceThreshold": 0.5,
+  "fields": [
+    { "name": "supplier", "type": "STRING", "required": false,
+      "prompt": "Legal name of the company that issued the document (the seller), as printed at the top" },
+    { "name": "invoiceNumber", "type": "STRING", "required": true, "pattern": "^[A-Z][A-Z0-9-]*[0-9]$",
+      "prompt": "The invoice number, labelled Invoice No. or So hoa don; null if the document is not an invoice" },
+    { "name": "purchaseOrder", "type": "STRING", "required": false, "pattern": "^PO-[0-9]+$",
+      "prompt": "The buyer's purchase order number (PO), null if none is printed" },
+    { "name": "totalAmount", "type": "NUMBER", "required": true,
+      "prompt": "The amount to pay: the grand total including tax and after discounts (TOTAL, AMOUNT DUE, Tong cong thanh toan), as a number" },
+    { "name": "currency", "type": "STRING", "required": true, "allowedValues": ["USD", "EUR", "VND"],
+      "prompt": "ISO currency code of the total, e.g. USD, EUR, VND" }
+  ]
+}

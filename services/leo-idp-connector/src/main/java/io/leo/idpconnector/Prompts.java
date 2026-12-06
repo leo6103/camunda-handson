@@ -34,12 +34,19 @@ public final class Prompts {
     return sb.toString();
   }
 
-  /** What the value must look like, in words the model follows; empty for a field without rules. */
+  /**
+   * What the value usually looks like, for normalising ("US dollars" -> USD), never for filtering: a value the document
+   * states outside the list or format is returned as printed, so the rule check after extraction can flag it and a
+   * reviewer sees what the document says. (Telling the model "use null if none applies" made it hide JPY and #7781:
+   * the reviewer saw an empty required field instead of the real value.)
+   */
   static String rules(FieldSpec f) {
     StringBuilder sb = new StringBuilder();
     if (f.allowedValues() != null && !f.allowedValues().isEmpty())
-      sb.append(" Allowed values: ").append(String.join(" | ", f.allowedValues())).append(". Use null if none of them applies.");
-    if (f.pattern() != null && !f.pattern().isBlank()) sb.append(" The value must match the regular expression ").append(f.pattern()).append('.');
+      sb.append(" Expected values: ").append(String.join(" | ", f.allowedValues()))
+          .append("; write it as one of them when the document means one of them, otherwise return what the document states.");
+    if (f.pattern() != null && !f.pattern().isBlank())
+      sb.append(" Usual format (regular expression): ").append(f.pattern()).append("; if the document states it differently, return it as printed.");
     return sb.toString();
   }
 

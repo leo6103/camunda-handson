@@ -15,7 +15,7 @@ export default function Publish({ project }) {
   const [processes, setProcesses] = useState([]);
   const [templateJson, setTemplateJson] = useState(null);
   const [modal, setModal] = useState(false);
-  const [form, setForm] = useState({ versionId: '', processId: '', processName: '' });
+  const [form, setForm] = useState({ versionId: '', processId: '', processName: '', layout: 'MINIMAL' });
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -40,13 +40,13 @@ export default function Publish({ project }) {
   };
   const openCreate = () => {
     const slug = project.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-    setForm({ versionId: versions[0]?.id ?? '', processId: `${slug}-intake`, processName: `${project.name} intake` });
+    setForm({ versionId: versions[0]?.id ?? '', processId: `${slug}-intake`, processName: `${project.name} intake`, layout: 'MINIMAL' });
     setModal(true);
   };
   const createProcess = async () => {
     setBusy(true);
     try {
-      const p = await api.post(`/versions/${form.versionId}/processes`, { processId: form.processId, processName: form.processName });
+      const p = await api.post(`/versions/${form.versionId}/processes`, { processId: form.processId, processName: form.processName, layout: form.layout });
       notify('success', `Deployed ${p.processId} v${p.processVersion}`, `process definition ${p.processDefinitionKey}`);
       setModal(false);
       load();
@@ -125,8 +125,13 @@ export default function Publish({ project }) {
         secondaryButtonText="Cancel" onRequestClose={() => setModal(false)} onRequestSubmit={createProcess}
         primaryButtonDisabled={busy || !form.processId || !form.versionId}>
         <Stack gap={5}>
-          <p className="lh-muted">Generates a BPMN: document received → extract (this template applied) → all required fields? → done,
-            otherwise (a required field is empty, a value is below the review threshold or its quote is not in the document) a "Review extraction" user task, also on extraction errors. Deployed to the cluster right away.</p>
+          <Select id="cp-layout" labelText="Process" value={form.layout} onChange={(e) => setForm({ ...form, layout: e.target.value })}
+            helperText={form.layout === 'MINIMAL'
+              ? 'Extract, then "Data ready" or "Needs a check"; a failed extraction ends in "Extraction failed". Add your next step (e.g. an RPA posting) on the "yes" flow, reading extractedData.'
+              : 'Extract, then a "Review extraction" user task (group reviewers) for flagged values and failed extractions.'}>
+            <SelectItem value="MINIMAL" text="Minimal: extract only" />
+            <SelectItem value="REVIEW" text="With review: extract, then a person checks flagged documents" />
+          </Select>
           <Select id="cp-version" labelText="Template version" value={form.versionId} onChange={(e) => setForm({ ...form, versionId: e.target.value })}>
             {versions.map((v) => <SelectItem key={v.id} value={v.id} text={`v${v.version} · ${v.modelId}`} />)}
           </Select>
@@ -171,7 +176,7 @@ function ProcessRow({ p, version }) {
   return (
     <TableRow>
       <TableCell><strong>{p.processName}</strong><div><code>{p.processId}</code></div></TableCell>
-      <TableCell>{version ? `v${version.version}` : '?'}</TableCell>
+      <TableCell>{version ? `v${version.version}` : '?'}<div className="lh-sub">{p.layout === 'REVIEW' ? 'with review' : 'minimal'}</div></TableCell>
       <TableCell>v{p.processVersion} · <code>{p.processDefinitionKey}</code></TableCell>
       <TableCell>{new Date(p.deployedAt).toLocaleString()}<div>
         <Link href="#" onClick={(e) => { e.preventDefault(); download(`/processes/${p.id}/bpmn`, `${p.processId}.bpmn`); }}>BPMN</Link></div></TableCell>

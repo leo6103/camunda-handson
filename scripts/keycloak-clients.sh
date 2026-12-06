@@ -13,8 +13,7 @@ KC="${KC_URL:-https://camunda-auth.leo6103.com/auth}"
 REALM=camunda-platform
 
 # clientId  secret-variable
-CLIENTS="order-workers ORDER_WORKERS_CLIENT_SECRET
-rpa-worker RPA_WORKER_CLIENT_SECRET
+CLIENTS="rpa-worker RPA_WORKER_CLIENT_SECRET
 leo-idp-hub-backend LEO_IDP_HUB_CLIENT_SECRET
 leo-idp-connector LEO_IDP_CONNECTOR_CLIENT_SECRET"
 

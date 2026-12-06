@@ -22,7 +22,8 @@ import org.springframework.scheduling.annotation.Scheduled;
  * [leo_idp_process_documents{route}]:
  * <ul>
  *   <li>straight_through: instances that reached "Data extracted" (End_Extracted)</li>
- *   <li>review: instances that reached "Review extraction" (Task_Review), for a flagged value or a failed extraction</li>
+ *   <li>review: instances that a person has to look at: "Review extraction" (Task_Review, REVIEW layout) or the
+ *       ends "Needs a check" / "Extraction failed" (MINIMAL layout)</li>
  *   <li>extraction_failed: the part of review that came from the error boundary</li>
  *   <li>in_flight: the extraction is still running</li>
  * </ul>
@@ -90,7 +91,7 @@ public class StpMetrics {
           e.path("active").asLong() + e.path("completed").asLong() + e.path("canceled").asLong() + e.path("incidents").asLong());
     Map<String, Long> routes = new LinkedHashMap<>();
     routes.put("straight_through", byElement.getOrDefault("End_Extracted", 0L));
-    routes.put("review", byElement.getOrDefault("Task_Review", 0L));
+    routes.put("review", byElement.getOrDefault("Task_Review", 0L) + byElement.getOrDefault("End_NeedsCheck", 0L) + byElement.getOrDefault("End_Failed", 0L));
     routes.put("extraction_failed", byElement.getOrDefault("Boundary_Failed", 0L));
     long active = 0;
     for (JsonNode e : stats.path("items")) if ("Task_Extract".equals(e.path("elementId").asText())) active = e.path("active").asLong();
