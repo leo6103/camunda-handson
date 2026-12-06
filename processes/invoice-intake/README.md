@@ -13,7 +13,8 @@ Document received → [Extract: Supplier invoice] → Ready? ─ yes → Data re
 |---|---|
 | `template.json` | The IDP template "Supplier invoice": 5 fields with type, rules, prompt; model `gpt-4.1`, engine Fast extract, review threshold 0.5 |
 | `make-samples.mjs` → `samples/`, `corpus.json` | The documents and their answer sheet (expected values, expected route, flag reasons, connector error) |
-| `seed.mjs` | Builds the demo in leo-idp-hub from the two files above: project, documents, test cases, Validate, Publish to organization, process `invoice-intake` (minimal) |
+| `seed.mjs` | Builds the demo in leo-idp-hub from the two files above: project, documents, test cases, Validate, Publish to organization, process `invoice-intake` (minimal), then runs the corpus through it |
+| `run.mjs` | Sends corpus documents through `invoice-intake` via the hub (all, or those matching the arguments): the flagged ones fill the Review tab, all of them show in Runs and Grafana |
 | `rpa/` | The RPA step for later: `post-invoice-legacy-erp.robot` (Robot Framework, types the invoice into `services/legacy-erp`) and the RPA connector template |
 
 ```bash

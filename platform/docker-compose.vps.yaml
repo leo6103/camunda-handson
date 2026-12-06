@@ -297,6 +297,7 @@ services:
     build: ./services/leo-idp-hub
     image: leo-idp-hub:local
     container_name: leo-idp-hub
+    stop_grace_period: 120s # finish a running Validate/Compare before stopping (server.shutdown=graceful)
     env_file: [.env.leohub]
     environment:
       DB_URL: jdbc:postgresql://leo-idp-hub-db:5432/leoidphub

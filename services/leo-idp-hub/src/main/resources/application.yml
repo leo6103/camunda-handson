@@ -17,6 +17,11 @@ spring:
   security.oauth2.resourceserver.jwt:
     # Keys are fetched over the internal network; the issuer check uses the public URL (KC_HOSTNAME).
     jwk-set-uri: ${KEYCLOAK_JWKS_URL:http://keycloak:18080/auth/realms/camunda-platform/protocol/openid-connect/certs}
+# A redeploy waits for requests in flight (a Validate or Compare runs one extraction per document, about a minute)
+# instead of cutting them: Docker gives the container stop_grace_period, Spring finishes the requests within this.
+server.shutdown: graceful
+spring.lifecycle.timeout-per-shutdown-phase: ${SHUTDOWN_TIMEOUT:110s}
+
 management:
   # Actuator on its own port: Prometheus scrapes leo-idp-hub:8081 inside Docker; the public route only knows 8080.
   server.port: ${MANAGEMENT_PORT:8081}

@@ -4,12 +4,15 @@
 //   then Validate (real OpenAI calls), Publish to organization, and the minimal process "invoice-intake".
 //
 //   set -a; . .creds/.env.platform; . .creds/.env.cf-access.camunda-agent; set +a
-//   node processes/invoice-intake/seed.mjs [--reset] [--no-validate]
+//   node processes/invoice-intake/seed.mjs [--reset] [--no-validate] [--no-runs]
+//
+// Unless --no-runs, every corpus document then goes through the process (run.mjs): Review, Runs and Grafana get data.
 //
 // --reset first deletes EVERY project in leo-idp-hub (with its documents, runs, versions, processes) and every file in
 // the Camunda Hub project "Leo IDP Hub" (the files the hub published there). Processes and instances already deployed
 // in the cluster stay (Camunda keeps history).
 import { readFileSync } from 'node:fs';
+import { runCorpus } from './run.mjs';
 
 const BASE = process.env.BASE_URL ?? 'https://camunda-leo-idp-hub.leo6103.com';
 const HUB = process.env.HUB_URL ?? 'https://camunda-hub.leo6103.com';
@@ -86,4 +89,5 @@ const version = await api('POST', `/projects/${project.id}/versions`, { accuracy
 console.log(`\npublished v${version.version} (${version.templateId}) to the organization${version.hubVersionKey ? ': in Camunda Hub' : version.hubError ? `, Hub failed: ${version.hubError}` : ''}`);
 const proc = await api('POST', `/versions/${version.id}/processes`, { processId: 'invoice-intake', processName: 'Supplier invoice intake', layout: 'MINIMAL' });
 console.log(`process invoice-intake v${proc.processVersion} deployed (minimal: extract -> Data ready | Needs a check | Extraction failed)`);
+if (!args.has('--no-runs')) await runCorpus();
 console.log(`\n${BASE}/projects/${project.id}`);
