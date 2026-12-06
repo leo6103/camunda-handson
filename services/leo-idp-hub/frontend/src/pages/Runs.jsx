@@ -21,13 +21,13 @@ export default function Runs({ project, documents }) {
         <div className="lh-card"><div className="lh-kpi">{runs.length}</div><div className="lh-muted">runs (last 50)</div></div>
         <div className="lh-card"><div className="lh-kpi">{runs.length ? Math.round((ok.length / runs.length) * 100) : 0}%</div><div className="lh-muted">completed</div></div>
         <div className="lh-card"><div className="lh-kpi">{tokens.toLocaleString()}</div><div className="lh-muted">tokens</div></div>
-        <div className="lh-card"><div className="lh-kpi">{avg.toFixed(1)} s</div><div className="lh-muted">average latency</div></div>
+        <div className="lh-card"><div className="lh-kpi">{avg.toFixed(1)} s</div><div className="lh-muted">average extraction time (completed runs)</div></div>
       </div>
       <TableContainer title="Extraction runs">
         <Table size="sm">
           <TableHead><TableRow>
             <TableHeader>When</TableHeader><TableHeader>Document</TableHeader><TableHeader>Model</TableHeader>
-            <TableHeader>Status</TableHeader><TableHeader>Tokens</TableHeader><TableHeader>Latency</TableHeader><TableHeader>Instance</TableHeader>
+            <TableHeader>Status</TableHeader><TableHeader>Tokens</TableHeader><TableHeader title="Completed: extraction time measured by the connector. Failed: time until the error, measured by the hub.">Latency</TableHeader><TableHeader>Instance</TableHeader>
           </TableRow></TableHead>
           <TableBody>
             {runs.map((r) => (
@@ -40,7 +40,8 @@ export default function Runs({ project, documents }) {
                 <TableCell>{r.status === 'COMPLETED' ? <Tag size="sm" type="green">completed</Tag> : r.status === 'RUNNING' ? <Tag size="sm" type="blue">running</Tag> : <Tag size="sm" type="red" title={r.error}>failed</Tag>}
                   {r.error && <div className="lh-error">{r.error.slice(0, 140)}</div>}</TableCell>
                 <TableCell>{r.totalTokens ?? '—'}</TableCell>
-                <TableCell>{r.latencyMs == null ? '—' : `${(r.latencyMs / 1000).toFixed(1)} s`}</TableCell>
+                <TableCell>{r.latencyMs == null ? '—' : `${(r.latencyMs / 1000).toFixed(1)} s`}
+                  {r.status === 'FAILED' && r.latencyMs != null && <div className="lh-sub">until the error</div>}</TableCell>
                 <TableCell>{r.operateUrl && <Link href={r.operateUrl} target="_blank" renderIcon={Launch}>{r.processInstanceKey}</Link>}</TableCell>
               </TableRow>
             ))}

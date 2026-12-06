@@ -286,13 +286,16 @@ public class IdpService {
         if (v.hasNonNull("fieldDetails")) run.detailsJson = v.get("fieldDetails").toString();
         JsonNode meta = v.path("extractionMetadata");
         if (meta.has("tokenUsage")) run.totalTokens = meta.get("tokenUsage").asInt();
+        // the connector's own measure of the extraction, like runs of real processes (not upload + engine + wait)
+        if (meta.path("latencyMs").isNumber()) run.latencyMs = meta.get("latencyMs").asLong();
       }
     } catch (Exception e) {
       log.warn("extraction failed for project {} document {}", projectId, documentId, e);
       run.status = "FAILED";
       run.error = truncate(e.getMessage(), 2000);
     }
-    run.latencyMs = System.currentTimeMillis() - t0;
+    // a failed run has no extraction time from the connector: keep the hub's time until the error
+    if (run.latencyMs == null) run.latencyMs = System.currentTimeMillis() - t0;
     return runs.save(run);
   }
 

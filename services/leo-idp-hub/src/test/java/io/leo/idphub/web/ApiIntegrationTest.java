@@ -300,7 +300,7 @@ class ApiIntegrationTest {
   void clusterAnswers(String extractedFields, String fieldDetails) throws Exception {
     when(camunda.createInstance(eq(TemplateGenerator.TEST_PROCESS_ID), anyMap(), eq(true), anyList())).thenReturn(json.readTree(
         "{\"processInstanceKey\":\"2251799813000009\",\"variables\":{\"extractedFields\":" + extractedFields
-            + ",\"fieldDetails\":" + fieldDetails + ",\"extractionMetadata\":{\"tokenUsage\":100}}}"));
+            + ",\"fieldDetails\":" + fieldDetails + ",\"extractionMetadata\":{\"tokenUsage\":100,\"latencyMs\":777}}}"));
   }
 
   static final String SURE = "{\"page\":1,\"quote\":\"q\",\"grounded\":true,\"confidence\":0.99}";
@@ -371,6 +371,7 @@ class ApiIntegrationTest {
     JsonNode queue = body(mvc.perform(get("/api/projects/" + pid + "/review").with(demo)).andExpect(jsonPath("$", hasSize(1))));
     assertThat(queue.get(0).path("id").asText()).isEqualTo(run.path("id").asText());
     assertThat(queue.get(0).path("normalized").path("validation").path("fullName").path("reasons").get(0).asText()).isEqualTo("LOW_CONFIDENCE");
+    assertThat(run.path("latencyMs").asLong()).isEqualTo(777); // the connector's extraction time, not the hub's round trip
 
     // a test-case run on the same document does not enter the queue or hide the real one
     mvc.perform(put("/api/documents/" + did + "/test-case").with(demo).contentType(MediaType.APPLICATION_JSON)
