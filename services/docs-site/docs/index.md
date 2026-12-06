@@ -9,13 +9,13 @@ displayed_sidebar: null
 Hi, I'm Leo, a full-stack software engineer from Vietnam with 4.5 years of building SaaS products at every stage:
 from early ideas and proofs of concept, through launch, to mature products running under heavy traffic.
 
-Last week I read the opening for a **Product Builder in Camunda's IDP & RPA pod** and recognised the way I like to
+Last week I read the opening for a [**Product Builder in Camunda's IDP & RPA pod**](https://camunda.com/careers/all-jobs/?ashby_jid=63db73cf-9301-446a-8784-ace6dd30c1bf#jobs) and recognised the way I like to
 work: go straight at the problem, make the call, and use modern AI tools to turn an idea into something that runs,
 quickly, without lowering the engineering bar.
 
 Instead of sending a standard application, I decided to try the product myself. In a few days I pulled the source
 and the public Docker images, set up Camunda 8 Self-Managed on my own server, and built a mini-project that rebuilds
-the IDP project: my own UI and backend, integrated directly with Camunda Hub and the orchestration core, plus a few
+the IDP project: my own UI and backend, integrated directly with Camunda Hub and the orchestration core through their APIs, plus a few
 small improvements that make extracting data from unstructured documents easier to trust and to work with.
 
 This page sums up how I approached the system, the small improvements I tried, and the prototype I built. It all runs
