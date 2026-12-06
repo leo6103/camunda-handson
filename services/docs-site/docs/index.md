@@ -47,7 +47,8 @@ flowchart LR
   llm[(LLM)]
   user --> modeler & apps
   idp -- publish --> templates
-  modeler -- deploy --> api --> engine --> store
+  templates -- applied to a service task --> modeler
+  modeler -- deploy the configured process --> api --> engine --> store
   apps --> store
   runtime -- activate / complete jobs --> api
   runtime --> llm
