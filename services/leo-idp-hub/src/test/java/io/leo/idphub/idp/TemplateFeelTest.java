@@ -79,7 +79,7 @@ class TemplateFeelTest {
     JsonNode raw = JSON.readTree(answer);
     Map<String, Object> vars = new HashMap<>();
     vars.put("extractedFields", JSON.convertValue(raw, Map.class));
-    vars.put("metadata", Map.of("totalTokenUsage", 321));
+    vars.put("metadata", Map.of("tokenUsage", 321));
 
     Map<String, Object> out = (Map<String, Object>) feel(gen.resultExpression(p.fields), vars);
     ResultNormalizer.Normalized java = ResultNormalizer.normalize(p.fields, raw);
@@ -92,7 +92,7 @@ class TemplateFeelTest {
       else assertThat(f).as(e.getKey()).isEqualTo(j);
     }
     assertThat((List<Object>) out.get("extractionMissingFields")).containsExactlyElementsOf(java.missingRequired());
-    assertThat(((Map<String, Object>) out.get("extractionMetadata")).get("totalTokenUsage")).isNotNull();
+    assertThat(((Map<String, Object>) out.get("extractionMetadata")).get("tokenUsage")).isNotNull();
   }
 
   @Test

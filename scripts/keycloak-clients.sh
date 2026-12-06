@@ -14,7 +14,8 @@ REALM=camunda-platform
 
 # clientId  secret-variable
 CLIENTS="order-workers ORDER_WORKERS_CLIENT_SECRET
-rpa-worker RPA_WORKER_CLIENT_SECRET"
+rpa-worker RPA_WORKER_CLIENT_SECRET
+leo-idp-hub-backend LEO_IDP_HUB_CLIENT_SECRET"
 
 # /auth/admin and /auth/realms/master sit behind Cloudflare Access: pass with the agent service token.
 CFA=(-H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET")
@@ -41,6 +42,27 @@ echo "$CLIENTS" | while read -r cid var; do
     kc PUT "/clients/$uuid" -d "$(echo "$body" | jq 'del(.protocolMappers)')" >/dev/null && echo "keycloak client $cid: updated"
   fi
 done
+
+# leo-idp-hub front end: public client (authorization code + PKCE), same realm, so one login for Hub, Operate and leo-idp-hub.
+LH_URL=https://camunda-leohub.leo6103.com
+lh_body=$(jq -n --arg u "$LH_URL" '{clientId:"leo-idp-hub", name:"Leo IDP Hub", enabled:true, protocol:"openid-connect",
+  publicClient:true, standardFlowEnabled:true, directAccessGrantsEnabled:false, implicitFlowEnabled:false,
+  redirectUris:[($u+"/*"),"http://localhost:5173/*"], webOrigins:[$u,"http://localhost:5173"],
+  attributes:{"pkce.code.challenge.method":"S256","post.logout.redirect.uris":($u+"/*")}}')
+lh_uuid=$(kc GET "/clients?clientId=leo-idp-hub" | jq -r '.[0].id // empty')
+if [ -z "$lh_uuid" ]; then kc POST /clients -d "$lh_body" >/dev/null && echo "keycloak client leo-idp-hub: created"
+else kc PUT "/clients/$lh_uuid" -d "$lh_body" >/dev/null && echo "keycloak client leo-idp-hub: updated"; fi
+
+# leo-idp-hub end-to-end tests: a service account (no user password involved) whose tokens carry the audience
+# leo-idp-hub, so the backend accepts them exactly like a browser login.
+e2e_secret="${LEO_IDP_HUB_E2E_SECRET:?LEO_IDP_HUB_E2E_SECRET missing in .creds/.env.platform}"
+e2e_body=$(jq -n --arg s "$e2e_secret" '{clientId:"leo-idp-hub-e2e", name:"leo-idp-hub e2e tests", enabled:true, protocol:"openid-connect",
+  publicClient:false, secret:$s, serviceAccountsEnabled:true, standardFlowEnabled:false, directAccessGrantsEnabled:false,
+  protocolMappers:[{name:"audience leo-idp-hub", protocol:"openid-connect", protocolMapper:"oidc-audience-mapper",
+    config:{"included.custom.audience":"leo-idp-hub","access.token.claim":"true","id.token.claim":"false"}}]}')
+e2e_uuid=$(kc GET "/clients?clientId=leo-idp-hub-e2e" | jq -r '.[0].id // empty')
+if [ -z "$e2e_uuid" ]; then kc POST /clients -d "$e2e_body" >/dev/null && echo "keycloak client leo-idp-hub-e2e: created"
+else kc PUT "/clients/$e2e_uuid" -d "$(echo "$e2e_body" | jq 'del(.protocolMappers)')" >/dev/null && echo "keycloak client leo-idp-hub-e2e: updated"; fi
 
 # Hub talks to the cluster with the *user's* token (cluster authentication BEARER_TOKEN) - including
 # its background job worker that collects IDP extraction results. With the realm default of 5 min,

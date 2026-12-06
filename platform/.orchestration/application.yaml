@@ -107,6 +107,7 @@ camunda:
             - demo
           clients:
             - orchestration
+            - leo-idp-hub-backend # TODO least privilege: needs deploy, create/read instances, documents
         connectors:
           users:
             - connectors

@@ -1,0 +1,145 @@
+// End-to-end test against a running leo-idp-hub, real Keycloak, real Camunda cluster, real OpenAI.
+// Zero dependencies (Node 22). Exits non-zero on the first failed assertion.
+//
+//   set -a; . .creds/.env.platform; . .creds/.env.cf-access.camunda-agent; set +a
+//   node services/leo-idp-hub/e2e/e2e.mjs
+//
+// Auth: a service account of client leo-idp-hub-e2e (token carries audience leo-idp-hub, so the
+// backend validates it like a browser token). Cloudflare Access is passed with the agent service token.
+import { readFileSync } from 'node:fs';
+
+const BASE = process.env.BASE_URL ?? 'https://camunda-leohub.leo6103.com';
+const KC = process.env.KEYCLOAK_URL ?? 'https://camunda-auth.leo6103.com/auth/realms/camunda-platform/protocol/openid-connect/token';
+const SAMPLES = new URL('../../../processes/invoice-approval/samples/', import.meta.url);
+const cf = process.env.CF_ACCESS_CLIENT_ID
+  ? { 'CF-Access-Client-Id': process.env.CF_ACCESS_CLIENT_ID, 'CF-Access-Client-Secret': process.env.CF_ACCESS_CLIENT_SECRET } : {};
+
+let passed = 0;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function check(name, ok, detail = '') {
+  if (!ok) { console.error(`  FAIL  ${name} ${detail}`); process.exit(1); }
+  passed++;
+  console.log(`  ok    ${name}${detail ? '  ' + detail : ''}`);
+}
+
+async function token() {
+  const r = await fetch(KC, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'client_credentials', client_id: 'leo-idp-hub-e2e', client_secret: process.env.LEO_IDP_HUB_E2E_SECRET }) });
+  if (!r.ok) throw new Error(`token: ${r.status} ${await r.text()}`);
+  return (await r.json()).access_token;
+}
+
+let bearer;
+async function api(method, path, body, { expect = [200, 201, 204], raw = false } = {}) {
+  const headers = { authorization: `Bearer ${bearer}`, ...cf };
+  let payload = body;
+  if (body && !(body instanceof FormData)) { headers['content-type'] = 'application/json'; payload = JSON.stringify(body); }
+  const res = await fetch(BASE + '/api' + path, { method, headers, body: payload });
+  const text = await res.text();
+  if (!expect.includes(res.status)) throw new Error(`${method} ${path} -> ${res.status}: ${text.slice(0, 300)}`);
+  if (raw) return text;
+  return text ? JSON.parse(text) : null;
+}
+function upload(path, file, name = file) {
+  const f = new FormData();
+  f.append('file', new Blob([readFileSync(new URL(file, SAMPLES))], { type: 'application/pdf' }), name);
+  return api('POST', path, f);
+}
+
+console.log(`leo-idp-hub e2e against ${BASE}\n`);
+
+console.log('1. security');
+const anon = await fetch(BASE + '/api/projects', { headers: cf });
+check('API without a token is refused', anon.status === 401, `(${anon.status})`);
+const cfg = await (await fetch(BASE + '/api/public/config', { headers: cf })).json();
+check('public config tells the SPA which Keycloak client to use', cfg.clientId === 'leo-idp-hub' && cfg.realm === 'camunda-platform');
+const bad = await fetch(BASE + '/api/projects', { headers: { ...cf, authorization: 'Bearer not.a.jwt' } });
+check('a malformed token is refused', bad.status === 401);
+bearer = await token();
+const me = await api('GET', '/me');
+check('a Keycloak token for audience leo-idp-hub is accepted', !!me.username, `(${me.username})`);
+
+console.log('\n2. design: project, typed fields, documents');
+const name = `e2e invoices ${new Date().toISOString().slice(0, 19)}`;
+const project = await api('POST', '/projects', { name, description: 'created by e2e.mjs', modelId: 'gpt-4.1', extractorType: 'pdfBox' });
+await api('PUT', `/projects/${project.id}/fields`, { fields: [
+  { name: 'invoiceNumber', type: 'STRING', prompt: 'The invoice number, labelled Invoice No.', required: true },
+  { name: 'totalAmount', type: 'NUMBER', prompt: 'Grand total of the invoice including tax', required: true },
+  { name: 'invoiceDate', type: 'DATE', prompt: 'The date the invoice was issued', required: false },
+] });
+const acme = await upload(`/projects/${project.id}/documents`, 'acme-INV-2026-0412.pdf');
+const globex = await upload(`/projects/${project.id}/documents`, 'globex-INV-1001.pdf');
+const broken = await upload(`/projects/${project.id}/documents`, 'vandelay-corrupt-scan.pdf');
+const note = await upload(`/projects/${project.id}/documents`, 'hooli-delivery-note-DN-552.pdf');
+check('4 documents stored', (await api('GET', `/projects/${project.id}/documents`)).length === 4);
+const content = await fetch(`${BASE}/api/documents/${acme.id}/content`, { headers: { authorization: `Bearer ${bearer}`, ...cf } });
+check('document content round-trips as a PDF', content.headers.get('content-type') === 'application/pdf' && (await content.arrayBuffer()).byteLength === acme.sizeBytes);
+
+console.log('\n3. extract through the cluster (real connector, real OpenAI)');
+const r1 = await api('POST', `/projects/${project.id}/documents/${acme.id}/extract`);
+check('acme extraction completed', r1.status === 'COMPLETED', r1.error ?? '');
+check('invoiceNumber typed as string', r1.normalized.data.invoiceNumber === 'INV-2026-0412', JSON.stringify(r1.normalized.data));
+check('totalAmount typed as number 12480', Number(r1.normalized.data.totalAmount) === 12480 && typeof r1.normalized.data.totalAmount === 'number');
+check('invoiceDate typed as ISO date', r1.normalized.data.invoiceDate === '2026-11-28', String(r1.normalized.data.invoiceDate));
+check('tokens and latency recorded, instance link present', r1.totalTokens > 0 && r1.latencyMs > 0 && r1.operateUrl.includes(r1.processInstanceKey),
+  `(${r1.totalTokens} tokens, ${r1.latencyMs} ms)`);
+const rBroken = await api('POST', `/projects/${project.id}/documents/${broken.id}/extract`);
+check('a corrupt PDF is a FAILED run with the connector message, not a 500', rBroken.status === 'FAILED' && /PDF|extract/i.test(rBroken.error), rBroken.error?.slice(0, 80));
+const rNote = await api('POST', `/projects/${project.id}/documents/${note.id}/extract`);
+check('a delivery note has no invoice: required fields reported missing', rNote.status === 'COMPLETED' && rNote.normalized.missingRequired.includes('totalAmount'),
+  JSON.stringify(rNote.normalized?.missingRequired));
+
+console.log('\n4. test cases and validation');
+await api('PUT', `/documents/${acme.id}/test-case`, { invoiceNumber: 'inv-2026-0412', totalAmount: '12,480.00', invoiceDate: '2026-11-28' });
+await api('PUT', `/documents/${globex.id}/test-case`, { invoiceNumber: 'INV-1001', totalAmount: 640, invoiceDate: '2026-11-30' });
+const v = await api('POST', `/projects/${project.id}/validate`);
+check('validation ran both test cases', v.documents === 2 && v.fieldsChecked === 6, `(${v.fieldsPassed}/${v.fieldsChecked} fields)`);
+check('all 6 fields match (case/format-insensitive)', v.fieldsPassed === 6, JSON.stringify(v.cases.flatMap((c) => c.checks.filter((x) => !x.passed))));
+const runs = await api('GET', `/projects/${project.id}/runs`);
+check('every extraction is in the run history', runs.length >= 5 && runs.some((r) => r.status === 'FAILED'), `(${runs.length} runs)`);
+
+console.log('\n5. publish and use');
+const v1 = await api('POST', `/projects/${project.id}/versions`, { accuracy: v.accuracy });
+check('version 1 published', v1.version === 1 && v1.accuracy === 1);
+const tpl = JSON.parse(await api('GET', `/versions/${v1.id}/template`, undefined, { raw: true }));
+const prop = (n) => tpl.properties.find((p) => p.binding?.name === n || p.binding?.key === n || p.binding?.property === n);
+check('template targets the cluster IDP connector with the shared OpenAI secrets',
+  prop('type').value === 'io.camunda:idp-unstructured-connector-template:1' && prop('ai.openAiHeaders').value === '{{secrets.IDP_OPENAI_COMPATIBLE_HEADERS}}');
+check('template carries the three typed fields', JSON.parse(prop('input.taxonomyItems').value.slice(1)).length === 3);
+
+// editing the project afterwards must not change what version 1 deploys
+await api('PUT', `/projects/${project.id}/fields`, { fields: [{ name: 'onlyOne', type: 'STRING', prompt: 'changed', required: true }] });
+const processId = `leo-e2e-${Date.now()}`;
+const proc = await api('POST', `/versions/${v1.id}/processes`, { processId, processName: 'e2e intake' });
+check('process generated from v1 and deployed', proc.processDefinitionKey && proc.processVersion >= 1, `(${processId} key ${proc.processDefinitionKey})`);
+const bpmn = await api('GET', `/processes/${proc.id}/bpmn`, undefined, { raw: true });
+check('process has the template applied, with the published fields (not the later edit)',
+  bpmn.includes(`zeebe:modelerTemplate="${tpl.id}"`) && bpmn.includes('totalAmount') && !bpmn.includes('onlyOne'));
+
+async function runProcess(file, label) {
+  const f = new FormData();
+  f.append('file', new Blob([readFileSync(new URL(file, SAMPLES))], { type: 'application/pdf' }), file);
+  const started = await api('POST', `/processes/${proc.id}/instances`, f);
+  for (let i = 0; i < 40; i++) {
+    await sleep(3000);
+    const inst = await api('GET', `/instances/${started.processInstanceKey}`);
+    const path = inst.elements.map((e) => e.name);
+    if (inst.state === 'COMPLETED' || path.includes('Review extraction') || inst.incidents.length) return { ...inst, path, key: started.processInstanceKey };
+  }
+  throw new Error(`${label}: instance ${started.processInstanceKey} did not settle`);
+}
+const good = await runProcess('globex-INV-1001.pdf', 'globex');
+check('a clean invoice goes straight through to "Data extracted"', good.state === 'COMPLETED' && good.path.includes('Data extracted'), good.path.join(' > '));
+check('the process variables hold the typed data', good.variables.extractedData?.invoiceNumber === 'INV-1001' && Number(good.variables.extractedData?.totalAmount) === 640,
+  JSON.stringify(good.variables.extractedData));
+const review = await runProcess('hooli-delivery-note-DN-552.pdf', 'delivery note');
+check('a document with missing fields waits in "Review extraction"', review.state === 'ACTIVE' && review.path.includes('Review extraction'), review.path.join(' > '));
+check('the missing required fields are in the variables', review.variables.extractionMissingFields?.includes('invoiceNumber'), JSON.stringify(review.variables.extractionMissingFields));
+const failed = await runProcess('vandelay-corrupt-scan.pdf', 'corrupt');
+check('a broken PDF takes the error path to review, with the reason', failed.path.includes('Review extraction') && /PDF/.test(String(failed.variables.extractionError)), String(failed.variables.extractionError).slice(0, 70));
+
+console.log('\n6. cleanup');
+await api('DELETE', `/projects/${project.id}`);
+await api('GET', `/projects/${project.id}`, undefined, { expect: [404] });
+check('project deleted with its documents, runs, versions', true);
+console.log(`\n${passed} checks passed. Deployed process ${processId} and instances ${good.key}, ${review.key}, ${failed.key} are left in the cluster (see Operate).`);

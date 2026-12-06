@@ -108,7 +108,7 @@ class ApiIntegrationTest {
     when(camunda.createInstance(eq(TemplateGenerator.TEST_PROCESS_ID), anyMap(), eq(true), anyList())).thenReturn(json.readTree("""
         {"processInstanceKey":"2251799813000001","variables":{
           "extractedFields":{"invoiceNumber":" INV-2026-0412 ","totalAmount":"12,480.00 USD","dueDate":"next month"},
-          "extractionMetadata":{"totalTokenUsage":512}}}"""));
+          "extractionMetadata":{"tokenUsage":512}}}"""));
     JsonNode run = body(mvc.perform(post("/api/projects/" + pid + "/documents/" + did + "/extract").with(demo)).andExpect(status().isOk()));
     assertThat(run.path("status").asText()).isEqualTo("COMPLETED");
     assertThat(run.path("normalized").path("data").path("invoiceNumber").asText()).isEqualTo("INV-2026-0412");

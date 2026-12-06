@@ -306,6 +306,44 @@ services:
       orchestration:
         condition: service_healthy
 
+  leo-idp-hub-db: # Postgres of leo-idp-hub
+    <<: *common
+    image: postgres:${POSTGRES_VERSION}
+    container_name: leo-idp-hub-db
+    env_file: [.env.leohub]
+    environment:
+      POSTGRES_DB: leoidphub
+      POSTGRES_USER: leoidphub
+    healthcheck:
+      test: ["CMD", "pg_isready", "-d", "leoidphub", "-U", "leoidphub"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - leo-idp-hub-db:/var/lib/postgresql/data
+    networks: [camunda-platform]
+
+  leo-idp-hub: # self-built IDP hub (services/leo-idp-hub): Spring Boot + React, Keycloak login
+    <<: *common
+    build: ./services/leo-idp-hub
+    image: leo-idp-hub:local
+    container_name: leo-idp-hub
+    env_file: [.env.leohub]
+    environment:
+      DB_URL: jdbc:postgresql://leo-idp-hub-db:5432/leoidphub
+      DB_USER: leoidphub
+      KEYCLOAK_PUBLIC_URL: https://camunda-auth.leo6103.com/auth
+      KEYCLOAK_JWKS_URL: http://keycloak:18080/auth/realms/camunda-platform/protocol/openid-connect/certs
+      CAMUNDA_REST_URL: http://orchestration:8080/v2
+      CAMUNDA_TOKEN_URL: http://keycloak:18080/auth/realms/camunda-platform/protocol/openid-connect/token
+      CAMUNDA_OPERATE_URL: https://camunda.leo6103.com/operate
+    networks: [camunda-platform]
+    depends_on:
+      leo-idp-hub-db:
+        condition: service_healthy
+      orchestration:
+        condition: service_healthy
+
   tunnel: # dials out to Cloudflare; routes hostname -> service are managed in Cloudflare (cf.sh routes)
     <<: *common
     image: cloudflare/cloudflared:latest
@@ -317,6 +355,7 @@ volumes:
   orchestration:
   worker-state:
   legacy-erp-state:
+  leo-idp-hub-db:
   camunda-data:
   postgres:
   postgres-hub:

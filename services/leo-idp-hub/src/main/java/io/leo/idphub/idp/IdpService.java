@@ -229,7 +229,7 @@ public class IdpService {
         out.set("missingRequired", json.valueToTree(n.missingRequired()));
         run.normalizedJson = out.toString();
         JsonNode meta = v.path("extractionMetadata");
-        if (meta.has("totalTokenUsage")) run.totalTokens = meta.get("totalTokenUsage").asInt();
+        if (meta.has("tokenUsage")) run.totalTokens = meta.get("tokenUsage").asInt();
       }
     } catch (Exception e) {
       log.warn("extraction failed for project {} document {}", projectId, documentId, e);
