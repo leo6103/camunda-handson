@@ -111,8 +111,12 @@ export default function Extract({ project, setProject, documents, reload }) {
             </div>
             {busy && <InlineLoading description={`Running ${project.modelId} through the cluster's IDP connector...`} />}
             {run && run.status === 'COMPLETED' && (
-              <InlineNotification kind="success" lowContrast hideCloseButton title="Extracted"
-                subtitle={<span>{run.totalTokens ?? '?'} tokens, {(run.latencyMs / 1000).toFixed(1)} s · <Link href={run.operateUrl} target="_blank" renderIcon={Launch}>instance in Operate</Link></span>} />
+              <>
+                <InlineNotification kind="success" lowContrast hideCloseButton title="Extracted"
+                  subtitle={`${run.totalTokens ?? '?'} tokens, ${(run.latencyMs / 1000).toFixed(1)} s`} />
+                {/* a link inside InlineNotification makes Carbon throw, so it sits next to it */}
+                <Link href={run.operateUrl} target="_blank" renderIcon={Launch}>Instance in Operate</Link>
+              </>
             )}
             {run && run.status === 'FAILED' && (
               <InlineNotification kind="error" lowContrast hideCloseButton title="Extraction failed" subtitle={run.error} />

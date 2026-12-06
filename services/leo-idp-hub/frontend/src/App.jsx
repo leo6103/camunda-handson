@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { Component, createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { Routes, Route, useNavigate } from 'react-router-dom';
 import {
   Header, HeaderName, HeaderGlobalBar, HeaderGlobalAction, SkipToContent, Content, Tag,
@@ -12,6 +12,22 @@ import ProjectPage from './pages/Project.jsx';
 
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
+
+/** A render error shows a message and a way back instead of a blank page. */
+class Boundary extends Component {
+  state = { error: null };
+  static getDerivedStateFromError(error) { return { error }; }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="lh-crash">
+        <h2>Something went wrong in the page</h2>
+        <pre>{String(this.state.error.message ?? this.state.error)}</pre>
+        <a href="/">Back to the projects</a>
+      </div>
+    );
+  }
+}
 
 export default function App({ keycloak }) {
   const [me, setMe] = useState(null);
@@ -53,11 +69,13 @@ export default function App({ keycloak }) {
         </HeaderPanel>
       </Header>
       <Content className="lh-content">
-        <Routes>
-          <Route path="/" element={<Projects />} />
-          <Route path="/projects/:id" element={<ProjectPage />} />
-          <Route path="/projects/:id/:tab" element={<ProjectPage />} />
-        </Routes>
+        <Boundary>
+          <Routes>
+            <Route path="/" element={<Projects />} />
+            <Route path="/projects/:id" element={<ProjectPage />} />
+            <Route path="/projects/:id/:tab" element={<ProjectPage />} />
+          </Routes>
+        </Boundary>
       </Content>
       <div className="lh-toasts">
         {toasts.map((t) => (

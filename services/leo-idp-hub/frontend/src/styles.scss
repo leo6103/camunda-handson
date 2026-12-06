@@ -3,7 +3,7 @@
 body { margin: 0; background: #f4f4f4; }
 .lh-content { padding: 4rem 2rem 3rem; max-width: 1600px; margin: 0 auto; }
 .lh-header-tag { margin-left: .5rem; align-self: center; }
-.lh-user { color: #c6c6c6; font-size: .875rem; align-self: center; margin-right: .5rem; }
+.lh-user { color: #525252; font-size: .875rem; align-self: center; margin-right: .5rem; }
 .lh-h1 { font-size: 1.75rem; font-weight: 400; margin: 0 0 .25rem; }
 .lh-h3 { font-size: 1rem; font-weight: 600; margin: 0 0 .25rem; }
 .lh-h4 { font-size: .875rem; font-weight: 600; margin: 0 0 .5rem; }
@@ -31,3 +31,4 @@ body { margin: 0; background: #f4f4f4; }
 .lh-kpi { font-size: 2rem; font-weight: 300; }
 .lh-toasts { position: fixed; right: 1rem; top: 3.5rem; z-index: 9000; display: flex; flex-direction: column; gap: .5rem; }
 .cds--tab-content { padding: 1.5rem 0 0; }
+.lh-crash { padding: 2rem; background: #fff; border-left: 4px solid #da1e28; max-width: 50rem; pre { white-space: pre-wrap; font-size: .8rem; } }
