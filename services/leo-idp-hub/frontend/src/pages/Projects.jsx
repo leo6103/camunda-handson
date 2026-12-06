@@ -8,7 +8,7 @@ import { Add, DocumentView } from '@carbon/icons-react';
 import { api } from '../api.js';
 import { useApp } from '../App.jsx';
 
-export const ENGINE_LABEL = { pdfBox: 'Fast extract (PDF text)', multimodal: 'Multimodal (model reads the file)' };
+export const ENGINE_LABEL = { pdfBox: 'Fast extract', multimodal: 'Multimodal' };
 
 export default function Projects() {
   const { me, notify } = useApp();

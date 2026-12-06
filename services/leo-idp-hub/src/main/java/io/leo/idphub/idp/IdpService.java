@@ -56,7 +56,7 @@ public class IdpService {
 
   // ---- projects & fields ---------------------------------------------------------------------
 
-  public record FieldInput(String name, FieldType type, String prompt, boolean required) {}
+  public record FieldInput(String name, FieldType type, String prompt, boolean required, String pattern, List<String> allowedValues) {}
 
   public record ProjectInput(String name, String description, String extractorType, String modelId, Double confidenceThreshold) {}
 
@@ -113,6 +113,17 @@ public class IdpService {
         throw bad("field name '" + in.name() + "' must be a FEEL-safe identifier (letters, digits, _; not starting with a digit)");
       if (!seen.add(in.name())) throw bad("duplicate field " + in.name());
       if (in.prompt() == null || in.prompt().isBlank()) throw bad("field " + in.name() + " needs a prompt");
+      boolean ruled = (in.pattern() != null && !in.pattern().isBlank()) || !cleanAllowed(in.allowedValues()).isEmpty();
+      if (ruled && in.type() != null && in.type() != FieldType.STRING)
+        throw bad("field " + in.name() + ": a pattern or allowed values only apply to string fields (the type already limits " + in.type().name().toLowerCase() + ")");
+      if (in.pattern() != null && !in.pattern().isBlank()) {
+        if (in.pattern().length() > 300) throw bad("field " + in.name() + ": the pattern is longer than 300 characters");
+        try {
+          java.util.regex.Pattern.compile(in.pattern());
+        } catch (java.util.regex.PatternSyntaxException e) {
+          throw bad("field " + in.name() + ": the pattern is not a valid regular expression (" + e.getDescription() + ")");
+        }
+      }
     }
     p.fields.clear();
     projects.saveAndFlush(p); // unique (project, name): delete old rows before inserting renamed ones
@@ -125,10 +136,25 @@ public class IdpService {
       f.type = in.type() == null ? FieldType.STRING : in.type();
       f.prompt = in.prompt().strip();
       f.required = in.required();
+      f.pattern = in.pattern() == null || in.pattern().isBlank() ? null : in.pattern();
+      List<String> allowed = cleanAllowed(in.allowedValues());
+      f.allowedValues = allowed.isEmpty() ? null : write(allowed);
       p.fields.add(f);
     }
     p.updatedAt = Instant.now();
     return projects.save(p);
+  }
+
+  /** Trimmed, no blanks, no duplicates (ignoring case): the list the rules are checked against. */
+  static List<String> cleanAllowed(List<String> in) {
+    if (in == null) return List.of();
+    List<String> out = new ArrayList<>();
+    Set<String> seen = new HashSet<>();
+    for (String a : in) {
+      if (a == null || a.isBlank()) continue;
+      if (seen.add(a.strip().toLowerCase(java.util.Locale.ROOT))) out.add(a.strip());
+    }
+    return out;
   }
 
   // ---- documents & test cases ----------------------------------------------------------------
@@ -197,7 +223,14 @@ public class IdpService {
    * Not transactional on purpose: it waits on the cluster for up to the extraction timeout.
    */
   public ExtractionRun extract(UUID projectId, UUID documentId, String user) {
+    return extract(projectId, documentId, user, null, "EXTRACT");
+  }
+
+  /** As above, with another model than the project's (model comparison) and the kind of run it is recorded as. */
+  public ExtractionRun extract(UUID projectId, UUID documentId, String user, String modelOverride, String kind) {
     Project p = project(projectId);
+    String model = modelOverride == null ? p.modelId : modelOverride;
+    if (!props.idp().models().contains(model)) throw bad("unknown model " + model);
     if (p.fields.isEmpty()) throw bad("add at least one field first");
     StoredDocument d = document(documentId);
     if (!d.projectId.equals(projectId)) throw bad("document belongs to another project");
@@ -206,8 +239,9 @@ public class IdpService {
     ExtractionRun run = new ExtractionRun();
     run.projectId = projectId;
     run.documentId = documentId;
-    run.modelId = p.modelId;
+    run.modelId = model;
     run.extractorType = p.extractorType;
+    run.kind = kind;
     run.startedBy = user;
     long t0 = System.currentTimeMillis();
     try {
@@ -215,7 +249,7 @@ public class IdpService {
       Map<String, Object> vars = new LinkedHashMap<>();
       vars.put("document", ref);
       vars.put("fields", json.readTree(generator.fieldsJson(p.fields)));
-      vars.put("modelId", p.modelId);
+      vars.put("modelId", model);
       vars.put("extractorType", p.extractorType);
       JsonNode res = camunda.createInstance(TemplateGenerator.TEST_PROCESS_ID, vars, true,
           List.of("extractedFields", "fieldDetails", "extractionMetadata", "extractionError"));
@@ -232,6 +266,10 @@ public class IdpService {
         out.set("data", json.valueToTree(n.data()));
         out.set("missingRequired", json.valueToTree(n.missingRequired()));
         out.set("lowConfidence", json.valueToTree(ResultNormalizer.lowConfidence(p.fields, n.data(), v.get("fieldDetails"), p.confidenceThreshold)));
+        out.set("invalid", json.valueToTree(ResultNormalizer.invalid(p.fields, n.data())));
+        Map<String, ResultNormalizer.FieldValidation> verdict = ResultNormalizer.validation(p.fields, n.data(), v.get("fieldDetails"), p.confidenceThreshold);
+        out.set("validation", json.valueToTree(verdict));
+        out.put("needsReview", ResultNormalizer.needsReview(verdict));
         run.normalizedJson = out.toString();
         if (v.hasNonNull("fieldDetails")) run.detailsJson = v.get("fieldDetails").toString();
         JsonNode meta = v.path("extractionMetadata");
@@ -256,17 +294,37 @@ public class IdpService {
 
   public record CaseResult(UUID documentId, String fileName, String status, String error, List<FieldCheck> checks) {}
 
-  public record Validation(int documents, int fieldsChecked, int fieldsPassed, double accuracy, List<CaseResult> cases) {}
+  /** How one field did over all test cases. */
+  public record FieldScore(String field, int checked, int passed) {}
+
+  /**
+   * The result of running every test case with one model. {@code modelId} is the model used, totals are over the
+   * runs of this validation only.
+   */
+  public record Validation(int documents, int fieldsChecked, int fieldsPassed, double accuracy, List<CaseResult> cases,
+      String modelId, int totalTokens, double averageLatencyMs, int failedRuns, List<FieldScore> fields) {}
 
   /** Re-runs every document that has a test case with the current fields and model, field by field. */
   public Validation validate(UUID projectId, String user) {
+    return validate(projectId, user, null, "VALIDATE");
+  }
+
+  /** The same with another model; {@code kind} says where the runs are recorded from (VALIDATE or COMPARE). */
+  public Validation validate(UUID projectId, String user, String modelOverride, String kind) {
     Project p = project(projectId);
+    String model = modelOverride == null ? p.modelId : modelOverride;
     List<CaseResult> cases = new ArrayList<>();
-    int checked = 0, passed = 0;
+    Map<String, int[]> perField = new LinkedHashMap<>();
+    for (Field f : p.fields) perField.put(f.name, new int[2]);
+    int checked = 0, passed = 0, tokens = 0, failed = 0;
+    long latency = 0;
     for (StoredDocument d : documents(projectId)) {
       Map<String, Object> expected = expected(d.id);
       if (expected == null) continue;
-      ExtractionRun run = extract(projectId, d.id, user);
+      ExtractionRun run = extract(projectId, d.id, user, model, kind);
+      if (run.totalTokens != null) tokens += run.totalTokens;
+      if (run.latencyMs != null) latency += run.latencyMs;
+      if (!"COMPLETED".equals(run.status)) failed++;
       List<FieldCheck> checks = new ArrayList<>();
       Map<String, Object> actual = run.normalizedJson == null ? Map.of() : readMap(run.normalizedJson).get("data") instanceof Map<?, ?> m ? cast(m) : Map.of();
       for (Field f : p.fields) {
@@ -276,11 +334,71 @@ public class IdpService {
         boolean ok = "COMPLETED".equals(run.status) && ResultNormalizer.matches(f.type, act, exp);
         checks.add(new FieldCheck(f.name, act, expected.get(f.name), ok));
         checked++;
-        if (ok) passed++;
+        perField.get(f.name)[0]++;
+        if (ok) {
+          passed++;
+          perField.get(f.name)[1]++;
+        }
       }
       cases.add(new CaseResult(d.id, d.fileName, run.status, run.error, checks));
     }
-    return new Validation(cases.size(), checked, passed, checked == 0 ? 0 : (double) passed / checked, cases);
+    List<FieldScore> fieldScores = perField.entrySet().stream().map(e -> new FieldScore(e.getKey(), e.getValue()[0], e.getValue()[1])).toList();
+    return new Validation(cases.size(), checked, passed, checked == 0 ? 0 : (double) passed / checked, cases,
+        model, tokens, cases.isEmpty() ? 0 : (double) latency / cases.size(), failed, fieldScores);
+  }
+
+  /** The same test cases run with each model, side by side. A model is run once even if listed twice. */
+  public List<Validation> compare(UUID projectId, List<String> models, String user) {
+    if (models == null || models.size() < 2) throw bad("pick at least two models to compare");
+    if (models.size() > 4) throw bad("compare at most four models at a time");
+    for (String m : models) if (!props.idp().models().contains(m)) throw bad("unknown model " + m);
+    List<Validation> out = new ArrayList<>();
+    for (String m : models.stream().distinct().toList()) out.add(validate(projectId, user, m, "COMPARE"));
+    return out;
+  }
+
+  // ---- review --------------------------------------------------------------------------------
+
+  /**
+   * What a person still has to look at: for each document the latest extraction made in the hub (not the test-case
+   * and comparison runs), if it finished, has a flagged field and nobody has reviewed it yet.
+   */
+  public List<ExtractionRun> reviewQueue(UUID projectId) {
+    project(projectId);
+    Map<UUID, ExtractionRun> latest = new LinkedHashMap<>();
+    for (ExtractionRun r : runs.findByProjectIdAndKindOrderByStartedAtDesc(projectId, "EXTRACT")) latest.putIfAbsent(r.documentId, r);
+    return latest.values().stream()
+        .filter(r -> "COMPLETED".equals(r.status) && r.reviewedAt == null && needsReview(r))
+        .toList();
+  }
+
+  static boolean needsReview(ExtractionRun r) {
+    try {
+      return r.normalizedJson != null && new ObjectMapper().readTree(r.normalizedJson).path("needsReview").asBoolean(false);
+    } catch (Exception e) {
+      return false;
+    }
+  }
+
+  /**
+   * A person's decision on a run: the values they settled on are stored with the run and, with
+   * {@code saveAsTestCase}, become the document's expected values. Blank values mean "the document has none".
+   */
+  @Transactional
+  public ExtractionRun review(UUID runId, Map<String, Object> values, boolean saveAsTestCase, String user) {
+    ExtractionRun run = runs.findById(runId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "run not found"));
+    if (!"COMPLETED".equals(run.status)) throw bad("only a finished extraction can be reviewed");
+    Project p = project(run.projectId);
+    Map<String, Object> settled = new LinkedHashMap<>();
+    for (Field f : p.fields) {
+      Object v = values == null ? null : values.get(f.name);
+      settled.put(f.name, v instanceof String s && s.isBlank() ? null : v);
+    }
+    run.correctionsJson = write(settled);
+    run.reviewedBy = user;
+    run.reviewedAt = Instant.now();
+    if (saveAsTestCase) saveTestCase(run.documentId, settled, user);
+    return runs.save(run);
   }
 
   // ---- publish & processes -------------------------------------------------------------------
@@ -355,6 +473,8 @@ public class IdpService {
             f.type = FieldType.valueOf(item.path("type").asText("STRING"));
             f.prompt = item.path("prompt").asText();
             f.required = item.path("required").asBoolean();
+            f.pattern = item.hasNonNull("pattern") ? item.get("pattern").asText() : null;
+            if (item.has("allowedValues") && item.get("allowedValues").size() > 0) f.allowedValues = item.get("allowedValues").toString();
             p.fields.add(f);
           }
         }

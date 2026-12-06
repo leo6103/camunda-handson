@@ -11,9 +11,9 @@ import java.util.UUID;
 public final class Dtos {
   private Dtos() {}
 
-  public record FieldDto(String name, FieldType type, String prompt, boolean required) {
+  public record FieldDto(String name, FieldType type, String prompt, boolean required, String pattern, List<String> allowedValues) {
     static FieldDto of(Field f) {
-      return new FieldDto(f.name, f.type, f.prompt, f.required);
+      return new FieldDto(f.name, f.type, f.prompt, f.required, f.pattern, f.allowed());
     }
   }
 
@@ -30,7 +30,7 @@ public final class Dtos {
 
   public record RunDto(UUID id, UUID documentId, String modelId, String extractorType, String status, JsonNode raw,
       JsonNode normalized, JsonNode details, String error, Integer totalTokens, Long latencyMs, String processInstanceKey,
-      String operateUrl, String startedBy, Instant startedAt) {}
+      String operateUrl, String startedBy, Instant startedAt, String kind, String reviewedBy, Instant reviewedAt, JsonNode corrections) {}
 
   public record VersionDto(UUID id, int version, String templateId, String modelId, String extractorType,
       Double accuracy, String publishedBy, Instant publishedAt, String hubVersionKey, Instant hubSyncedAt, String hubError) {
@@ -53,4 +53,8 @@ public final class Dtos {
   public record CreateProcessRequest(String processId, String processName) {}
 
   public record SaveFieldsRequest(List<IdpService.FieldInput> fields) {}
+
+  public record ReviewRequest(Map<String, Object> values, boolean saveAsTestCase) {}
+
+  public record CompareRequest(List<String> models) {}
 }

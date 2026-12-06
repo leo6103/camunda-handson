@@ -1,155 +1,241 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Grid, Column, Tile, Stack, Button, TextInput, TextArea, Select, SelectItem, Toggle, Tag, InlineLoading,
   InlineNotification, Link,
 } from '@carbon/react';
-import { Add, TrashCan, Play, Save, Launch } from '@carbon/icons-react';
+import { Add, TrashCan, Launch } from '@carbon/icons-react';
 import { api } from '../api.js';
 import { useApp } from '../App.jsx';
+import ModelBar from './ModelBar.jsx';
 
 export const TYPES = ['STRING', 'NUMBER', 'DATE', 'BOOLEAN'];
-const show = (v) => (v === null || v === undefined ? '' : String(v));
+export const show = (v) => (v === null || v === undefined ? '' : String(v));
+
+const FIELD_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const validRegex = (p) => { if (!p) return true; try { new RegExp(p); return true; } catch { return false; } };
+const validField = (f) => FIELD_NAME.test(f.name) && f.prompt.trim() !== '' && validRegex(f.pattern);
+const same = (a, b) => show(a).trim().toLowerCase() === show(b).trim().toLowerCase();
+
+/** The form keeps allowed values as one comma separated text; the API wants a list. */
+export const toForm = (fields) => fields.map((f) => ({ ...f, pattern: f.pattern ?? '', allowedText: (f.allowedValues ?? []).join(', ') }));
+export const fromForm = (fields) => fields.map(({ allowedText, ...f }) => ({
+  ...f,
+  pattern: f.type === 'STRING' && f.pattern ? f.pattern : null,
+  allowedValues: f.type === 'STRING' ? (allowedText ?? '').split(',').map((x) => x.trim()).filter(Boolean) : [],
+}));
+
+/** Why a value is flagged, in words a reviewer reads. */
+export const REASONS = {
+  REQUIRED_MISSING: 'required, but no value',
+  LOW_CONFIDENCE: 'model was unsure',
+  QUOTE_NOT_FOUND: 'quote not in the document',
+  PATTERN_MISMATCH: "doesn't match the pattern",
+  NOT_ALLOWED_VALUE: 'not an allowed value',
+};
+
+/** One field's verdict: OK, no value, or needs review with every reason. */
+export function Verdict({ verdict }) {
+  if (!verdict) return null;
+  if (verdict.status === 'OK') return <Tag size="sm" type="green">OK</Tag>;
+  if (verdict.status === 'EMPTY') return <Tag size="sm" type="cool-gray">no value</Tag>;
+  return (
+    <>
+      <Tag size="sm" type="magenta">needs review</Tag>
+      {verdict.reasons.map((r) => <Tag key={r} size="sm" type="red">{REASONS[r] ?? r}</Tag>)}
+    </>
+  );
+}
 
 /** What the connector says about one value: where it is, the quote, whether the quote is real, how sure the model was. */
-function Evidence({ detail, low, threshold }) {
-  if (!detail || detail.value === null || detail.value === undefined) return null;
-  const pct = detail.confidence == null ? null : Math.round(detail.confidence * 1000) / 10;
+export function Evidence({ detail, verdict, threshold }) {
+  const hasValue = detail && detail.value !== null && detail.value !== undefined;
+  if (!hasValue && !verdict) return null;
+  const pct = !hasValue || detail.confidence == null ? null : Math.round(detail.confidence * 1000) / 10;
   return (
     <div className="lh-evidence">
+      <Verdict verdict={verdict} />
       {pct !== null && <Tag size="sm" type={detail.confidence < threshold ? 'red' : 'green'}>{pct}% sure</Tag>}
-      {detail.page && <Tag size="sm" type="cool-gray">page {detail.page}</Tag>}
-      {detail.grounded === true && <Tag size="sm" type="green">quote found</Tag>}
-      {detail.grounded === false && <Tag size="sm" type="red">quote not in document</Tag>}
-      {detail.grounded === null && detail.quote && <Tag size="sm" type="gray">quote not checkable</Tag>}
-      {low && <Tag size="sm" type="magenta">needs review</Tag>}
-      {detail.quote && <blockquote className="lh-quote">{detail.quote}</blockquote>}
+      {hasValue && detail.page && <Tag size="sm" type="cool-gray">page {detail.page}</Tag>}
+      {hasValue && detail.grounded === true && <Tag size="sm" type="green">quote found</Tag>}
+      {hasValue && detail.grounded === null && detail.quote && <Tag size="sm" type="gray">quote not checkable</Tag>}
+      {hasValue && detail.quote && <blockquote className="lh-quote">{detail.quote}</blockquote>}
     </div>
   );
 }
 
+/**
+ * Same screen as Camunda Hub's "Extract data": a Model & extraction card (engine, model, Extract document,
+ * Save as test case) and an Extraction fields card (add row, then one card per field with its prompt and the
+ * extracted value). Fields save as you go, like Hub. Extra on top of Hub: type, required, allowed values and
+ * pattern under "Type, required and rules", and the evidence tags under each value.
+ */
 export default function Extract({ project, setProject, documents, reload }) {
   const { notify } = useApp();
-  const [fields, setFields] = useState(project.fields);
-  const [dirty, setDirty] = useState(false);
+  const [fields, setFieldsState] = useState(toForm(project.fields));
+  const fieldsRef = useRef(fields);
+  const [unsaved, setUnsaved] = useState(false);
+  const [draft, setDraft] = useState({ name: '', prompt: '' });
   const [docId, setDocId] = useState(documents[0]?.id ?? '');
   const [preview, setPreview] = useState(null);
   const [run, setRun] = useState(null);
+  const [values, setValues] = useState({});
   const [busy, setBusy] = useState(false);
-  const [expected, setExpected] = useState({});
   const doc = documents.find((d) => d.id === docId);
+  const expected = doc?.expected ?? {};
+
+  const setFields = (next) => { fieldsRef.current = next; setFieldsState(next); };
 
   useEffect(() => { if (!docId && documents[0]) setDocId(documents[0].id); }, [documents, docId]);
   useEffect(() => {
     let url;
     setRun(null);
-    setExpected(doc?.expected ?? {});
+    setValues({});
     if (!docId) return undefined;
     api.blob(`/documents/${docId}/content`).then((b) => { url = URL.createObjectURL(b); setPreview(url); })
       .catch((e) => notify('error', 'Cannot load document', e.message));
     return () => url && URL.revokeObjectURL(url);
   }, [docId]);
 
-  const edit = (i, patch) => { setFields(fields.map((f, j) => (j === i ? { ...f, ...patch } : f))); setDirty(true); };
-  const saveFields = async () => {
-    try { const p = await api.put(`/projects/${project.id}/fields`, { fields }); setProject(p); setFields(p.fields); setDirty(false); notify('success', 'Fields saved'); return true; }
-    catch (e) { notify('error', 'Cannot save fields', e.message); return false; }
+  /** Saves the whole field list; a half-typed field (no prompt yet, bad name) waits until it is complete. */
+  const persist = async (next = fieldsRef.current) => {
+    if (!next.every(validField)) { setUnsaved(true); return false; }
+    try {
+      setProject(await api.put(`/projects/${project.id}/fields`, { fields: fromForm(next) }));
+      setUnsaved(false);
+      return true;
+    } catch (e) { setUnsaved(true); notify('error', 'Cannot save fields', e.message); return false; }
   };
+  const type = (i, patch) => setFields(fieldsRef.current.map((f, j) => (j === i ? { ...f, ...patch } : f)));
+  const commit = (i, patch) => { const next = fieldsRef.current.map((f, j) => (j === i ? { ...f, ...patch } : f)); setFields(next); persist(next); };
+  const add = async () => {
+    const next = [...fieldsRef.current, { name: draft.name.trim(), prompt: draft.prompt.trim(), type: 'STRING', required: false, pattern: '', allowedText: '' }];
+    setFields(next);
+    if (await persist(next)) setDraft({ name: '', prompt: '' });
+  };
+  const remove = (i) => { const next = fieldsRef.current.filter((_, j) => j !== i); setFields(next); persist(next); };
+
   const extract = async () => {
-    if (dirty && !(await saveFields())) return;
+    if (unsaved && !(await persist())) return;
     setBusy(true);
     try {
       const r = await api.post(`/projects/${project.id}/documents/${docId}/extract`);
       setRun(r);
       if (r.status === 'FAILED') notify('error', 'Extraction failed', r.error);
-      else if (!doc?.expected) setExpected(r.normalized.data);
+      else setValues(Object.fromEntries(project.fields.map((f) => [f.name, show(r.normalized?.data?.[f.name])])));
     } catch (e) { notify('error', 'Extraction failed', e.message); }
     setBusy(false);
   };
   const saveTestCase = async () => {
-    try { await api.put(`/documents/${docId}/test-case`, expected); notify('success', 'Saved as test case', doc.fileName); reload(); }
+    const body = Object.fromEntries(project.fields.map((f) => [f.name, values[f.name]?.trim() ? values[f.name].trim() : null]));
+    try { await api.put(`/documents/${docId}/test-case`, body); notify('success', 'Saved as test case', doc.fileName); reload(); }
     catch (e) { notify('error', 'Cannot save test case', e.message); }
   };
-  const data = run?.normalized?.data ?? {};
-  const missing = run?.normalized?.missingRequired ?? [];
+  const flagged = Object.entries(run?.normalized?.validation ?? {}).filter(([, v]) => v.status === 'REVIEW');
+  const done = run?.status === 'COMPLETED';
 
   return (
     <Grid condensed className="lh-grid">
-      <Column lg={8} md={8} sm={4}>
-        <Tile className="lh-tile">
-          <Stack gap={5}>
-            <div className="lh-row"><h3 className="lh-h3">Extraction fields</h3>
-              <div className="lh-actions">
-                <Button kind="ghost" size="sm" renderIcon={Add} onClick={() => { setFields([...fields, { name: '', type: 'STRING', prompt: '', required: false }]); setDirty(true); }}>Add field</Button>
-                <Button size="sm" renderIcon={Save} disabled={!dirty} onClick={saveFields}>Save fields</Button>
-              </div>
-            </div>
-            {fields.length === 0 && <p className="lh-muted">No fields yet. A field is a name the process will use, a type, and a prompt that tells the model what to look for.</p>}
-            {fields.map((f, i) => (
-              <div key={i} className="lh-field">
-                <div className="lh-field-top">
-                  <TextInput id={`fn-${i}`} size="sm" labelText="Field name" value={f.name} placeholder="invoiceNumber"
-                    invalid={!!f.name && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(f.name)} invalidText="Letters, digits and _ only"
-                    onChange={(e) => edit(i, { name: e.target.value })} />
-                  <Select id={`ft-${i}`} size="sm" labelText="Type" value={f.type} onChange={(e) => edit(i, { type: e.target.value })}>
-                    {TYPES.map((t) => <SelectItem key={t} value={t} text={t.toLowerCase()} />)}
+      <Column lg={10} md={8} sm={4}>
+        <Stack gap={5}>
+          <Tile className="lh-tile">
+            <Stack gap={5}>
+              <h3 className="lh-h3">Model &amp; extraction</h3>
+              <div className="lh-mx">
+                <div className="lh-mx-selects">
+                  <ModelBar project={project} setProject={setProject} />
+                  <Select id="doc" labelText="Test document" value={docId} onChange={(e) => setDocId(e.target.value)}>
+                    {documents.length === 0 && <SelectItem value="" text="Upload a document first" />}
+                    {documents.map((d) => <SelectItem key={d.id} value={d.id} text={d.fileName + (d.expected ? '  (test case)' : '')} />)}
                   </Select>
-                  <Toggle id={`fr-${i}`} size="sm" labelText="Required" labelA="" labelB="" toggled={f.required} onToggle={(v) => edit(i, { required: v })} />
-                  <Button kind="ghost" size="sm" hasIconOnly iconDescription="Delete field" renderIcon={TrashCan}
-                    onClick={() => { setFields(fields.filter((_, j) => j !== i)); setDirty(true); }} />
                 </div>
-                <TextArea id={`fp-${i}`} labelText="Prompt" rows={2} value={f.prompt} placeholder="Describe what to extract"
-                  onChange={(e) => edit(i, { prompt: e.target.value })} />
-                {run && (
-                  <div className="lh-result">
-                    <span className="lh-muted">Extracted:</span>
-                    <code className={data[f.name] === null || data[f.name] === undefined ? 'lh-null' : ''}>{show(data[f.name]) || 'null'}</code>
-                    {missing.includes(f.name) && <Tag size="sm" type="red">required, missing</Tag>}
-                    <TextInput id={`fe-${i}`} size="sm" labelText="Expected" hideLabel placeholder="Expected value"
-                      value={show(expected[f.name])} onChange={(e) => setExpected({ ...expected, [f.name]: e.target.value })} />
-                  </div>
-                )}
-                {run && (
-                  <Evidence detail={run.details?.[f.name]} low={(run.normalized?.lowConfidence ?? []).includes(f.name)}
-                    threshold={project.confidenceThreshold} />
-                )}
+                <div className="lh-mx-actions">
+                  <Button disabled={!docId || busy || fields.length === 0} onClick={extract}>{busy ? 'Extracting...' : 'Extract document'}</Button>
+                  <Button kind="tertiary" disabled={!done} onClick={saveTestCase}>Save as test case</Button>
+                </div>
               </div>
-            ))}
-          </Stack>
-        </Tile>
+              {busy && <InlineLoading description={`Running ${project.modelId} through the cluster's IDP connector...`} />}
+              {done && flagged.length > 0 && (
+                <InlineNotification kind="warning" lowContrast hideCloseButton title="A person should check"
+                  subtitle={`${flagged.map(([n]) => n).join(', ')}. A process built from this template sends it to "Review extraction"; here it waits in the Review tab.`} />
+              )}
+              {done && (
+                <div>
+                  <span className="lh-muted">{run.totalTokens ?? '?'} tokens, {(run.latencyMs / 1000).toFixed(1)} s · </span>
+                  {/* a link inside InlineNotification makes Carbon throw, so it sits next to it */}
+                  <Link href={run.operateUrl} target="_blank" renderIcon={Launch}>Instance in Operate</Link>
+                </div>
+              )}
+              {run?.status === 'FAILED' && <InlineNotification kind="error" lowContrast hideCloseButton title="Extraction failed" subtitle={run.error} />}
+            </Stack>
+          </Tile>
+
+          <Tile className="lh-tile">
+            <Stack gap={5}>
+              <div className="lh-row">
+                <h3 className="lh-h3">Extraction fields</h3>
+                {unsaved && <Tag size="sm" type="warm-gray">not saved: a field needs a valid name and a prompt</Tag>}
+              </div>
+              <div className="lh-addrow">
+                <TextInput id="add-name" labelText="Field name" placeholder="Field name" value={draft.name}
+                  invalid={!!draft.name && !FIELD_NAME.test(draft.name)} invalidText="Letters, digits and _ only"
+                  onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+                <TextInput id="add-prompt" labelText="Prompt" placeholder="Add prompt - describe the expected outcome" value={draft.prompt}
+                  onChange={(e) => setDraft({ ...draft, prompt: e.target.value })} />
+                <Button kind="tertiary" renderIcon={Add} disabled={!FIELD_NAME.test(draft.name) || !draft.prompt.trim()} onClick={add}>Add field</Button>
+              </div>
+              {fields.length === 0 && <p className="lh-muted">No fields yet. A field is a name the process will use and a prompt that tells the model what to look for.</p>}
+              {fields.map((f, i) => {
+                const exp = expected[f.name];
+                const mismatch = done && exp !== undefined && exp !== null && !same(values[f.name], exp);
+                return (
+                  <div key={i} className="lh-hfield">
+                    <div className="lh-hfield-grid">
+                      <Stack gap={4}>
+                        <TextInput id={`fn-${i}`} labelText="Field name" value={f.name} placeholder="invoiceNumber"
+                          invalid={!!f.name && !FIELD_NAME.test(f.name)} invalidText="Letters, digits and _ only"
+                          onChange={(e) => type(i, { name: e.target.value })} onBlur={() => persist()} />
+                        <TextArea id={`fp-${i}`} labelText="Prompt" rows={2} value={f.prompt} placeholder="Describe what to extract"
+                          onChange={(e) => type(i, { prompt: e.target.value })} onBlur={() => persist()} />
+                      </Stack>
+                      <TextArea id={`fv-${i}`} labelText="Extracted value" rows={5} value={values[f.name] ?? ''} disabled={!done}
+                        placeholder={done ? '' : 'Run "Extract document" to see the value'}
+                        invalid={mismatch} invalidText={`Doesn't match expected output: ${show(exp)}`}
+                        helperText={!mismatch && exp !== undefined && exp !== null ? `Expected output: ${show(exp)}` : undefined}
+                        onChange={(e) => setValues({ ...values, [f.name]: e.target.value })} />
+                      <Button kind="ghost" hasIconOnly iconDescription="Delete field" tooltipPosition="left" renderIcon={TrashCan} onClick={() => remove(i)} />
+                    </div>
+                    {done && <Evidence detail={run.details?.[f.name]} verdict={run.normalized?.validation?.[f.name]} threshold={project.confidenceThreshold} />}
+                    <details className="lh-more">
+                      <summary>Type, required and rules{f.required || f.pattern || f.allowedText ? ' (set)' : ''}</summary>
+                      <div className="lh-field-top">
+                        <Select id={`ft-${i}`} size="sm" labelText="Type" value={f.type} onChange={(e) => commit(i, { type: e.target.value })}>
+                          {TYPES.map((t) => <SelectItem key={t} value={t} text={t.toLowerCase()} />)}
+                        </Select>
+                        <Toggle id={`fr-${i}`} size="sm" labelText="Required" labelA="" labelB="" toggled={f.required} onToggle={(v) => commit(i, { required: v })} />
+                      </div>
+                      {f.type === 'STRING' && (
+                        <div className="lh-rules">
+                          <TextInput id={`fa-${i}`} size="sm" labelText="Allowed values" value={f.allowedText ?? ''} placeholder="Paid, Unpaid (empty: any value)"
+                            onChange={(e) => type(i, { allowedText: e.target.value })} onBlur={() => persist()} />
+                          <TextInput id={`fx-${i}`} size="sm" labelText="Pattern (regular expression)" value={f.pattern ?? ''} placeholder="^INV-[0-9]+$"
+                            invalid={!validRegex(f.pattern)} invalidText="Not a valid regular expression"
+                            onChange={(e) => type(i, { pattern: e.target.value })} onBlur={() => persist()} />
+                        </div>
+                      )}
+                    </details>
+                  </div>
+                );
+              })}
+            </Stack>
+          </Tile>
+        </Stack>
       </Column>
-      <Column lg={8} md={8} sm={4}>
+      <Column lg={6} md={8} sm={4}>
         <Tile className="lh-tile">
-          <Stack gap={5}>
-            <Select id="doc" labelText="Test document" value={docId} onChange={(e) => setDocId(e.target.value)}>
-              {documents.length === 0 && <SelectItem value="" text="Upload a document first" />}
-              {documents.map((d) => <SelectItem key={d.id} value={d.id} text={d.fileName + (d.expected ? '  (test case)' : '')} />)}
-            </Select>
-            <div className="lh-actions">
-              <Button renderIcon={Play} disabled={!docId || busy || fields.length === 0} onClick={extract}>
-                {busy ? 'Extracting...' : 'Extract document'}
-              </Button>
-              <Button kind="secondary" renderIcon={Save} disabled={!run || run.status !== 'COMPLETED'} onClick={saveTestCase}>Save as test case</Button>
-            </div>
-            {busy && <InlineLoading description={`Running ${project.modelId} through the cluster's IDP connector...`} />}
-            {run && run.status === 'COMPLETED' && (run.normalized?.lowConfidence ?? []).length > 0 && (
-              <InlineNotification kind="warning" lowContrast hideCloseButton title="A person should check"
-                subtitle={`${run.normalized.lowConfidence.join(', ')}: below ${Math.round(project.confidenceThreshold * 100)}% sure or the quote is not in the document. A process built from this template sends it to "Review extraction".`} />
-            )}
-            {run && run.status === 'COMPLETED' && (
-              <>
-                <InlineNotification kind="success" lowContrast hideCloseButton title="Extracted"
-                  subtitle={`${run.totalTokens ?? '?'} tokens, ${(run.latencyMs / 1000).toFixed(1)} s`} />
-                {/* a link inside InlineNotification makes Carbon throw, so it sits next to it */}
-                <Link href={run.operateUrl} target="_blank" renderIcon={Launch}>Instance in Operate</Link>
-              </>
-            )}
-            {run && run.status === 'FAILED' && (
-              <InlineNotification kind="error" lowContrast hideCloseButton title="Extraction failed" subtitle={run.error} />
-            )}
-            {preview && doc && (doc.contentType.startsWith('image/')
-              ? <img className="lh-preview" src={preview} alt={doc.fileName} />
-              : <iframe className="lh-preview" src={preview} title={doc.fileName} />)}
-          </Stack>
+          {preview && doc ? (doc.contentType.startsWith('image/')
+            ? <img className="lh-preview" src={preview} alt={doc.fileName} />
+            : <iframe className="lh-preview" src={preview} title={doc.fileName} />)
+            : <p className="lh-muted">The test document shows here.</p>}
         </Tile>
       </Column>
     </Grid>

@@ -13,7 +13,16 @@ import java.util.Map;
 public final class Model {
   private Model() {}
 
-  public record FieldSpec(@NotBlank String name, String type, @NotBlank String prompt, boolean required) {
+  /**
+   * @param pattern optional regex the value should match (told to the model; the hub checks it afterwards)
+   * @param allowedValues optional list the value must come from (told to the model; the hub checks it afterwards)
+   */
+  public record FieldSpec(@NotBlank String name, String type, @NotBlank String prompt, boolean required, String pattern,
+      List<String> allowedValues) {
+    public FieldSpec(String name, String type, String prompt, boolean required) {
+      this(name, type, prompt, required, null, null);
+    }
+
     public String typeOrString() {
       return type == null || type.isBlank() ? "STRING" : type;
     }

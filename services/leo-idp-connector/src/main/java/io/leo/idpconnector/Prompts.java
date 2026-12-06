@@ -29,8 +29,17 @@ public final class Prompts {
     StringBuilder sb = new StringBuilder("Fields to extract:\n");
     for (FieldSpec f : fields) {
       sb.append("- ").append(f.name()).append(" (").append(f.typeOrString()).append(")")
-          .append(f.required() ? ", required" : "").append(": ").append(f.prompt().strip()).append('\n');
+          .append(f.required() ? ", required" : "").append(": ").append(f.prompt().strip()).append(rules(f)).append('\n');
     }
+    return sb.toString();
+  }
+
+  /** What the value must look like, in words the model follows; empty for a field without rules. */
+  static String rules(FieldSpec f) {
+    StringBuilder sb = new StringBuilder();
+    if (f.allowedValues() != null && !f.allowedValues().isEmpty())
+      sb.append(" Allowed values: ").append(String.join(" | ", f.allowedValues())).append(". Use null if none of them applies.");
+    if (f.pattern() != null && !f.pattern().isBlank()) sb.append(" The value must match the regular expression ").append(f.pattern()).append('.');
     return sb.toString();
   }
 

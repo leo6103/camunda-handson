@@ -11,10 +11,11 @@ import { useApp } from '../App.jsx';
 import { ENGINE_LABEL } from './Projects.jsx';
 import Extract from './Extract.jsx';
 import Validate from './Validate.jsx';
+import Review from './Review.jsx';
 import Publish from './Publish.jsx';
 import Runs from './Runs.jsx';
 
-const TABS = ['documents', 'extract', 'validate', 'publish', 'runs', 'settings'];
+const TABS = ['documents', 'extract', 'validate', 'review', 'publish', 'runs', 'settings'];
 
 export default function ProjectPage() {
   const { id, tab = 'extract' } = useParams();
@@ -23,19 +24,22 @@ export default function ProjectPage() {
   const [project, setProject] = useState(null);
   const [documents, setDocuments] = useState([]);
   const [validation, setValidation] = useState(null);
+  const [comparison, setComparison] = useState(null);
+  const [reviewQueue, setReviewQueue] = useState([]);
 
   const load = useCallback(async () => {
     try {
-      const [p, d] = await Promise.all([api.get(`/projects/${id}`), api.get(`/projects/${id}/documents`)]);
+      const [p, d, q] = await Promise.all([api.get(`/projects/${id}`), api.get(`/projects/${id}/documents`), api.get(`/projects/${id}/review`)]);
       setProject(p);
       setDocuments(d);
+      setReviewQueue(q);
     } catch (e) { notify('error', 'Cannot load project', e.message); }
   }, [id, notify]);
   useEffect(() => { load(); }, [load]);
 
   if (!project) return <InlineLoading description="Loading project..." />;
   const index = Math.max(0, TABS.indexOf(tab));
-  const ctx = { project, setProject, documents, reload: load, validation, setValidation };
+  const ctx = { project, setProject, documents, reload: load, validation, setValidation, comparison, setComparison, reviewQueue, reloadReview: load };
 
   return (
     <Stack gap={5}>
@@ -60,15 +64,17 @@ export default function ProjectPage() {
       <Tabs selectedIndex={index} onChange={({ selectedIndex }) => navigate(`/projects/${id}/${TABS[selectedIndex]}`)}>
         <TabList aria-label="IDP project sections" contained>
           <Tab>Upload documents</Tab><Tab>Extract data</Tab><Tab>Validate extraction</Tab>
+          <Tab>Review{reviewQueue.length > 0 && <Tag size="sm" type="magenta" className="lh-tab-count">{reviewQueue.length}</Tag>}</Tab>
           <Tab>Publish &amp; use</Tab><Tab>Runs</Tab><Tab>Settings</Tab>
         </TabList>
         <TabPanels>
           <TabPanel>{index === 0 && <Documents {...ctx} />}</TabPanel>
           <TabPanel>{index === 1 && <Extract {...ctx} />}</TabPanel>
           <TabPanel>{index === 2 && <Validate {...ctx} />}</TabPanel>
-          <TabPanel>{index === 3 && <Publish {...ctx} />}</TabPanel>
-          <TabPanel>{index === 4 && <Runs {...ctx} />}</TabPanel>
-          <TabPanel>{index === 5 && <Settings {...ctx} />}</TabPanel>
+          <TabPanel>{index === 3 && <Review {...ctx} />}</TabPanel>
+          <TabPanel>{index === 4 && <Publish {...ctx} />}</TabPanel>
+          <TabPanel>{index === 5 && <Runs {...ctx} />}</TabPanel>
+          <TabPanel>{index === 6 && <Settings {...ctx} />}</TabPanel>
         </TabPanels>
       </Tabs>
     </Stack>

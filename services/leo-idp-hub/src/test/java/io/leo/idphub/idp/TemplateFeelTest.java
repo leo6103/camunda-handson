@@ -117,6 +117,57 @@ class TemplateFeelTest {
     assertThat(out.get("extractionDetails")).isNotNull();
   }
 
+  static Stream<Arguments> ruledAnswers() {
+    return Stream.of(
+        Arguments.of("everything fits", "{\"reference\":\"INV-1001\",\"status\":\"paid\",\"note\":\"x\",\"total\":5}"),
+        Arguments.of("pattern broken", "{\"reference\":\"INV-X\",\"status\":\"Paid\"}"),
+        Arguments.of("padding is trimmed before the check", "{\"reference\":\"INV-1001 \",\"status\":\"Unpaid\"}"),
+        Arguments.of("value not in the list", "{\"reference\":\"INV-2\",\"status\":\"Pending\"}"),
+        Arguments.of("both broken", "{\"reference\":\"nope\",\"status\":\"maybe\"}"),
+        Arguments.of("allowed value in other case and padded", "{\"reference\":\"INV-2\",\"status\":\"  UNPAID \"}"),
+        Arguments.of("empty is not invalid (required handles it)", "{\"reference\":\"\",\"status\":null}"),
+        Arguments.of("nothing found", "{}"),
+        Arguments.of("a number where a string is expected", "{\"reference\":552,\"status\":1}"));
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("ruledAnswers")
+  @SuppressWarnings("unchecked")
+  void ruleChecksInFeelMatchJava(String label, String answer) throws Exception {
+    Project p = Fixtures.ruledProject();
+    JsonNode raw = JSON.readTree(answer);
+    Map<String, Object> vars = new HashMap<>();
+    vars.put("extractedFields", JSON.convertValue(raw, Map.class));
+    vars.put("fieldDetails", Map.of());
+    vars.put("metadata", Map.of());
+    Map<String, Object> out = (Map<String, Object>) feel(gen.resultExpression(p.fields, THRESHOLD), vars);
+    ResultNormalizer.Normalized java = ResultNormalizer.normalize(p.fields, raw);
+    assertThat((List<Object>) out.get("extractionInvalidFields")).as("FEEL and Java must flag the same fields")
+        .containsExactlyElementsOf(ResultNormalizer.invalid(p.fields, java.data()));
+    assertThat((List<Object>) out.get("extractionMissingFields")).containsExactlyElementsOf(java.missingRequired());
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void noRulesMeansNoInvalidFields() throws Exception {
+    Map<String, Object> out = (Map<String, Object>) feel(gen.resultExpression(Fixtures.invoiceProject().fields, THRESHOLD),
+        Map.of("extractedFields", Map.of("invoiceNumber", "A"), "fieldDetails", Map.of(), "metadata", Map.of()));
+    assertThat((List<Object>) out.get("extractionInvalidFields")).isEmpty();
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void aPatternWithQuotesAndBackslashesSurvivesTheFeelLiteral() throws Exception {
+    Project p = Fixtures.ruledProject();
+    p.fields.get(0).pattern = "^\"[A-Z]\\d+\"$";
+    Map<String, Object> ok = (Map<String, Object>) feel(gen.resultExpression(p.fields, THRESHOLD),
+        Map.of("extractedFields", Map.of("reference", "\"A12\""), "fieldDetails", Map.of(), "metadata", Map.of()));
+    assertThat((List<Object>) ok.get("extractionInvalidFields")).isEmpty();
+    Map<String, Object> bad = (Map<String, Object>) feel(gen.resultExpression(p.fields, THRESHOLD),
+        Map.of("extractedFields", Map.of("reference", "A12"), "fieldDetails", Map.of(), "metadata", Map.of()));
+    assertThat((List<Object>) bad.get("extractionInvalidFields")).containsExactly("reference");
+  }
+
   @Test
   @SuppressWarnings("unchecked")
   void theReviewRuleFlagsWhatItShould() throws Exception {

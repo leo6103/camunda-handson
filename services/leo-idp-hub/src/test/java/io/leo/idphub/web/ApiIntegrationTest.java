@@ -219,7 +219,7 @@ class ApiIntegrationTest {
     verify(camunda).createInstance(eq(TemplateGenerator.TEST_PROCESS_ID), vars.capture(), eq(true), anyList());
     assertThat(vars.getValue()).containsEntry("modelId", "gpt-4.1-mini").containsEntry("extractorType", "pdfBox").containsKey("document");
     assertThat(vars.getValue().get("fields").toString()).contains("Grand total").contains("\"type\":\"NUMBER\"").contains("\"required\":true");
-    verify(camunda).deploy(argThat(m -> m.containsKey(TemplateGenerator.TEST_PROCESS_ID + ".bpmn")));
+    // (the test process is deployed once per hub start, so whether this test is the one that triggers it depends on test order)
 
     // 4. test case + validate: two of three fields match
     mvc.perform(put("/api/documents/" + did + "/test-case").with(demo).contentType(MediaType.APPLICATION_JSON)
@@ -272,4 +272,166 @@ class ApiIntegrationTest {
     mvc.perform(get("/api/projects/" + pid).with(demo)).andExpect(status().isNotFound());
   }
 
+
+  // ---- rules, review and model comparison -----------------------------------------------------
+
+  String project(String name) throws Exception {
+    return body(mvc.perform(post("/api/projects").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"name\":\"" + name + "\"}"))).path("id").asText();
+  }
+
+  String document(String pid, String fileName) throws Exception {
+    return body(mvc.perform(multipart("/api/projects/" + pid + "/documents")
+        .file(new MockMultipartFile("file", fileName, "application/pdf", "%PDF-1.4 fake".getBytes(StandardCharsets.UTF_8))).with(demo))
+        .andExpect(status().isCreated())).path("id").asText();
+  }
+
+  /** What the stubbed cluster answers: one document with the given raw fields and per-field details. */
+  void clusterAnswers(String extractedFields, String fieldDetails) throws Exception {
+    when(camunda.createInstance(eq(TemplateGenerator.TEST_PROCESS_ID), anyMap(), eq(true), anyList())).thenReturn(json.readTree(
+        "{\"processInstanceKey\":\"2251799813000009\",\"variables\":{\"extractedFields\":" + extractedFields
+            + ",\"fieldDetails\":" + fieldDetails + ",\"extractionMetadata\":{\"tokenUsage\":100}}}"));
+  }
+
+  static final String SURE = "{\"page\":1,\"quote\":\"q\",\"grounded\":true,\"confidence\":0.99}";
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void fieldRulesAreCheckedStoredAndSentToTheConnector() throws Exception {
+    String pid = project("Rules");
+    mvc.perform(put("/api/projects/" + pid + "/fields").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"fields\":[{\"name\":\"ref\",\"type\":\"STRING\",\"prompt\":\"p\",\"pattern\":\"[A-\"}]}"))
+        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message", containsString("regular expression")));
+    mvc.perform(put("/api/projects/" + pid + "/fields").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"fields\":[{\"name\":\"total\",\"type\":\"NUMBER\",\"prompt\":\"p\",\"allowedValues\":[\"1\"]}]}"))
+        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message", containsString("only apply to string")));
+
+    mvc.perform(put("/api/projects/" + pid + "/fields").with(demo).contentType(MediaType.APPLICATION_JSON).content("""
+        {"fields":[{"name":"ref","type":"STRING","prompt":"Reference","required":true,"pattern":"^INV-[0-9]+$"},
+                   {"name":"status","type":"STRING","prompt":"Payment status","allowedValues":[" Paid ","paid","Unpaid",""]},
+                   {"name":"note","type":"STRING","prompt":"Free text"}]}"""))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.fields[0].pattern").value("^INV-[0-9]+$"))
+        .andExpect(jsonPath("$.fields[1].allowedValues", contains("Paid", "Unpaid")))
+        .andExpect(jsonPath("$.fields[2].allowedValues", hasSize(0)));
+
+    String did = document(pid, "a.pdf");
+    clusterAnswers("{\"ref\":\"X-1\",\"status\":\"Maybe\",\"note\":\"hi\"}",
+        "{\"ref\":" + SURE + ",\"status\":" + SURE + ",\"note\":" + SURE + "}");
+    JsonNode run = body(mvc.perform(post("/api/projects/" + pid + "/documents/" + did + "/extract").with(demo)).andExpect(status().isOk()));
+    JsonNode n = run.path("normalized");
+    // the broken values are kept so a reviewer sees what the model said
+    assertThat(n.path("data").path("ref").asText()).isEqualTo("X-1");
+    assertThat(n.path("invalid")).extracting(JsonNode::asText).containsExactly("ref", "status");
+    assertThat(n.path("needsReview").asBoolean()).isTrue();
+    assertThat(n.path("validation").path("ref").path("status").asText()).isEqualTo("REVIEW");
+    assertThat(n.path("validation").path("ref").path("reasons")).extracting(JsonNode::asText).containsExactly("PATTERN_MISMATCH");
+    assertThat(n.path("validation").path("status").path("reasons")).extracting(JsonNode::asText).containsExactly("NOT_ALLOWED_VALUE");
+    assertThat(n.path("validation").path("note").path("status").asText()).isEqualTo("OK");
+
+    ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
+    verify(camunda).createInstance(eq(TemplateGenerator.TEST_PROCESS_ID), vars.capture(), eq(true), anyList());
+    assertThat(vars.getValue().get("fields").toString()).contains("^INV-[0-9]+$").contains("Paid").contains("Unpaid");
+
+    // the published version carries the rules and the process built from it routes invalid values to a person
+    String vid = body(mvc.perform(post("/api/projects/" + pid + "/versions").with(demo)).andExpect(status().isCreated())).path("id").asText();
+    assertThat(mvc.perform(get("/api/versions/" + vid + "/template").with(demo)).andReturn().getResponse().getContentAsString())
+        .contains("allowedValues").contains("extractionInvalidFields");
+    when(camunda.deploy(argThat(m -> m.containsKey("rules-intake.bpmn")))).thenReturn(json.readTree(
+        "{\"deployments\":[{\"processDefinition\":{\"processDefinitionKey\":\"2251799813009998\",\"processDefinitionVersion\":1}}]}"));
+    String procId = body(mvc.perform(post("/api/versions/" + vid + "/processes").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"processId\":\"rules-intake\"}")).andExpect(status().isCreated())).path("id").asText();
+    assertThat(mvc.perform(get("/api/processes/" + procId + "/bpmn").with(demo)).andReturn().getResponse().getContentAsString())
+        .contains("count(extractionInvalidFields) = 0").contains("INV-[0-9]+");
+  }
+
+  @Test
+  void aPersonsCorrectionsBecomeTheTestCase() throws Exception {
+    String pid = project("Review");
+    mvc.perform(put("/api/projects/" + pid + "/fields").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"fields\":[{\"name\":\"fullName\",\"prompt\":\"p\",\"required\":true},{\"name\":\"email\",\"prompt\":\"e\"}]}"))
+        .andExpect(status().isOk());
+    String did = document(pid, "cv.pdf");
+    mvc.perform(get("/api/projects/" + pid + "/review").with(demo)).andExpect(jsonPath("$", hasSize(0)));
+
+    // the model is unsure about the name: it lands in the queue
+    clusterAnswers("{\"fullName\":\"Leo\",\"email\":\"a@b.c\"}",
+        "{\"fullName\":" + SURE.replace("0.99", "0.5") + ",\"email\":" + SURE + "}");
+    JsonNode run = body(mvc.perform(post("/api/projects/" + pid + "/documents/" + did + "/extract").with(demo)));
+    JsonNode queue = body(mvc.perform(get("/api/projects/" + pid + "/review").with(demo)).andExpect(jsonPath("$", hasSize(1))));
+    assertThat(queue.get(0).path("id").asText()).isEqualTo(run.path("id").asText());
+    assertThat(queue.get(0).path("normalized").path("validation").path("fullName").path("reasons").get(0).asText()).isEqualTo("LOW_CONFIDENCE");
+
+    // a test-case run on the same document does not enter the queue or hide the real one
+    mvc.perform(put("/api/documents/" + did + "/test-case").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"fullName\":\"x\"}")).andExpect(status().isOk());
+    mvc.perform(post("/api/projects/" + pid + "/validate").with(demo)).andExpect(status().isOk());
+    mvc.perform(get("/api/projects/" + pid + "/review").with(demo)).andExpect(jsonPath("$", hasSize(1)))
+        .andExpect(jsonPath("$[0].id").value(run.path("id").asText()));
+
+    // the reviewer fixes the name, blanks the email and keeps the result as a test case
+    JsonNode reviewed = body(mvc.perform(post("/api/runs/" + run.path("id").asText() + "/review").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"values\":{\"fullName\":\"Phan Khoi Nguyen\",\"email\":\"  \"},\"saveAsTestCase\":true}")).andExpect(status().isOk()));
+    assertThat(reviewed.path("reviewedBy").asText()).isEqualTo("demo");
+    assertThat(reviewed.path("corrections").path("fullName").asText()).isEqualTo("Phan Khoi Nguyen");
+    assertThat(reviewed.path("corrections").path("email").isNull()).isTrue();
+    mvc.perform(get("/api/projects/" + pid + "/review").with(demo)).andExpect(jsonPath("$", hasSize(0)));
+    mvc.perform(get("/api/projects/" + pid + "/documents").with(demo))
+        .andExpect(jsonPath("$[0].expected.fullName").value("Phan Khoi Nguyen"))
+        .andExpect(jsonPath("$[0].expected.email").value(nullValue()));
+
+    // without saving as a test case the previous expected values stay
+    clusterAnswers("{\"fullName\":\"Leo\"}", "{\"fullName\":" + SURE.replace("0.99", "0.5") + "}");
+    String second = body(mvc.perform(post("/api/projects/" + pid + "/documents/" + did + "/extract").with(demo))).path("id").asText();
+    mvc.perform(get("/api/projects/" + pid + "/review").with(demo)).andExpect(jsonPath("$", hasSize(1)));
+    mvc.perform(post("/api/runs/" + second + "/review").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"values\":{\"fullName\":\"Someone Else\"},\"saveAsTestCase\":false}")).andExpect(status().isOk());
+    mvc.perform(get("/api/projects/" + pid + "/documents").with(demo)).andExpect(jsonPath("$[0].expected.fullName").value("Phan Khoi Nguyen"));
+    mvc.perform(post("/api/runs/" + java.util.UUID.randomUUID() + "/review").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"values\":{}}")).andExpect(status().isNotFound());
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void theSameTestCasesRunWithEachModelSideBySide() throws Exception {
+    String pid = project("Compare");
+    mvc.perform(put("/api/projects/" + pid + "/fields").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"fields\":[{\"name\":\"fullName\",\"prompt\":\"p\"},{\"name\":\"email\",\"prompt\":\"e\"}]}")).andExpect(status().isOk());
+    String did = document(pid, "cv.pdf");
+    mvc.perform(put("/api/documents/" + did + "/test-case").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"fullName\":\"Phan Khoi Nguyen\",\"email\":\"a@b.c\"}")).andExpect(status().isOk());
+
+    // the bigger model gets both right; the mini one gets the name wrong
+    java.util.List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+    when(camunda.createInstance(eq(TemplateGenerator.TEST_PROCESS_ID), anyMap(), eq(true), anyList())).thenAnswer(a -> {
+      String model = String.valueOf(((Map<String, Object>) a.getArgument(1)).get("modelId"));
+      asked.add(model);
+      String name = model.equals("gpt-4.1") ? "Phan Khoi Nguyen" : "Leo";
+      return json.readTree("{\"processInstanceKey\":\"22517998130001\",\"variables\":{\"extractedFields\":{\"fullName\":\"" + name
+          + "\",\"email\":\"a@b.c\"},\"fieldDetails\":{},\"extractionMetadata\":{\"tokenUsage\":" + (model.equals("gpt-4.1") ? 900 : 300) + "}}}");
+    });
+
+    JsonNode both = body(mvc.perform(post("/api/projects/" + pid + "/compare").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"models\":[\"gpt-4.1\",\"gpt-4.1-mini\",\"gpt-4.1\"]}")).andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(2))));
+    assertThat(asked).containsExactly("gpt-4.1", "gpt-4.1-mini");
+    assertThat(both.get(0).path("modelId").asText()).isEqualTo("gpt-4.1");
+    assertThat(both.get(0).path("accuracy").asDouble()).isEqualTo(1.0);
+    assertThat(both.get(0).path("totalTokens").asInt()).isEqualTo(900);
+    assertThat(both.get(1).path("modelId").asText()).isEqualTo("gpt-4.1-mini");
+    assertThat(both.get(1).path("fieldsPassed").asInt()).isEqualTo(1);
+    assertThat(both.get(1).path("accuracy").asDouble()).isEqualTo(0.5);
+    assertThat(both.get(1).path("fields").get(0).path("field").asText()).isEqualTo("fullName");
+    assertThat(both.get(1).path("fields").get(0).path("passed").asInt()).isZero();
+    assertThat(both.get(1).path("fields").get(1).path("passed").asInt()).isEqualTo(1);
+
+    // each run is kept with the model it used, marked as a comparison run
+    JsonNode runs = body(mvc.perform(get("/api/projects/" + pid + "/runs").with(demo)));
+    assertThat(runs).extracting(r -> r.path("modelId").asText() + ":" + r.path("kind").asText())
+        .containsExactlyInAnyOrder("gpt-4.1:COMPARE", "gpt-4.1-mini:COMPARE");
+
+    mvc.perform(post("/api/projects/" + pid + "/compare").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"models\":[\"gpt-4.1\"]}")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.message", containsString("at least two")));
+    mvc.perform(post("/api/projects/" + pid + "/compare").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"models\":[\"gpt-4.1\",\"claude-opus\"]}")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.message", containsString("unknown model")));
+  }
 }

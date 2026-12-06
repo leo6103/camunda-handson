@@ -34,7 +34,9 @@ export default function Runs({ project, documents }) {
               <TableRow key={r.id}>
                 <TableCell>{new Date(r.startedAt).toLocaleString()} · {r.startedBy}</TableCell>
                 <TableCell>{name(r.documentId)}</TableCell>
-                <TableCell>{r.modelId} · {r.extractorType}</TableCell>
+                <TableCell>{r.modelId} · {r.extractorType}
+                  {r.kind && r.kind !== 'EXTRACT' && <Tag size="sm" type="cool-gray">{r.kind === 'COMPARE' ? 'comparison' : 'test case run'}</Tag>}
+                  {r.reviewedAt && <Tag size="sm" type="teal" title={`${r.reviewedBy}, ${new Date(r.reviewedAt).toLocaleString()}`}>reviewed</Tag>}</TableCell>
                 <TableCell>{r.status === 'COMPLETED' ? <Tag size="sm" type="green">completed</Tag> : <Tag size="sm" type="red" title={r.error}>failed</Tag>}
                   {r.error && <div className="lh-error">{r.error.slice(0, 140)}</div>}</TableCell>
                 <TableCell>{r.totalTokens ?? '—'}</TableCell>

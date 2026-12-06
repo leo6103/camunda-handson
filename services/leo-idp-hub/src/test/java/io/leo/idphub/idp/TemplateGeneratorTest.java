@@ -48,7 +48,7 @@ class TemplateGeneratorTest {
     assertThat(props.get("zeebe:input:fields").path("value").asText()).startsWith("=[{\"name\":\"invoiceNumber\",\"type\":\"STRING\"");
     assertThat(props.get("zeebe:taskHeader:leoConfidenceThreshold").path("value").asText()).isEqualTo("0.9");
     assertThat(props.get("zeebe:taskHeader:resultExpression").path("value").asText()).startsWith("={")
-        .contains("extractionMissingFields", "extractionLowConfidenceFields", "d.confidence < 0.9");
+        .contains("extractionMissingFields", "extractionLowConfidenceFields", "extractionInvalidFields", "d.confidence < 0.9");
     assertThat(props.get("zeebe:taskHeader:errorExpression").path("value").asText()).contains("EXTRACTION_FAILED");
     // every property is bound and every non-hidden one sits in a declared group
     for (JsonNode prop : t.path("properties")) {
@@ -97,7 +97,7 @@ class TemplateGeneratorTest {
         .containsEntry("document", "=document");
     assertThat(doc.getElementsByTagNameNS(B, "serviceTask").item(0).getAttributes().getNamedItem("zeebe:modelerTemplate")).isNotNull();
     assertThat(task.getElementsByTagNameNS(Z, "taskDefinition").item(0).getAttributes().getNamedItem("type").getNodeValue()).isEqualTo("leo:idp-extract:1");
-    assertThat(xml).contains("count(extractionLowConfidenceFields) = 0");
+    assertThat(xml).contains("count(extractionLowConfidenceFields) = 0").contains("count(extractionInvalidFields) = 0");
   }
 
   @Test
@@ -134,6 +134,35 @@ class TemplateGeneratorTest {
     assertThat(snap.fields.get(0).prompt).isEqualTo("The invoiceNumber of the invoice.");
     assertThat(snap.confidenceThreshold).isEqualTo(0.9);
     assertThat(gen.resultExpression(snap.fields, snap.confidenceThreshold)).isEqualTo(gen.resultExpression(Fixtures.invoiceProject().fields, 0.9));
+  }
+
+  @Test
+  void rulesTravelWithTheTemplateAndComeBackInTheSnapshot() throws Exception {
+    Project live = Fixtures.ruledProject();
+    // fields without rules keep the exact JSON they had before rules existed
+    assertThat(gen.fieldsJson(Fixtures.invoiceProject().fields)).doesNotContain("pattern").doesNotContain("allowedValues");
+    JsonNode items = json.readTree(gen.fieldsJson(live.fields));
+    assertThat(items.get(0).path("pattern").asText()).isEqualTo("^INV-[0-9]+$");
+    assertThat(items.get(1).path("allowedValues")).extracting(JsonNode::asText).containsExactly("Paid", "Unpaid");
+    assertThat(items.get(2).has("pattern")).isFalse();
+
+    TemplateVersion tv = new TemplateVersion();
+    tv.projectId = live.id;
+    tv.version = 1;
+    tv.templateId = gen.templateId(live);
+    tv.templateJson = gen.elementTemplate(live, 1);
+    tv.modelId = live.modelId;
+    tv.extractorType = live.extractorType;
+    Repositories.Projects repo = mock(Repositories.Projects.class);
+    when(repo.findById(live.id)).thenReturn(Optional.of(live));
+    IdpService svc = new IdpService(repo, null, null, null, null, null, gen, null, null, json);
+    live.fields.get(0).pattern = "changed after publishing";
+    live.fields.get(1).allowedValues = null;
+
+    Project snap = svc.projectAsPublished(tv);
+    assertThat(snap.fields.get(0).pattern).isEqualTo("^INV-[0-9]+$");
+    assertThat(snap.fields.get(1).allowed()).containsExactly("Paid", "Unpaid");
+    assertThat(gen.resultExpression(snap.fields, 0.9)).isEqualTo(gen.resultExpression(Fixtures.ruledProject().fields, 0.9));
   }
 
   @Test

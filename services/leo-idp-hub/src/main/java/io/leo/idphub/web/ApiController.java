@@ -157,10 +157,31 @@ public class ApiController {
     return idp.validate(id, user(jwt));
   }
 
+  /** The same test cases run with each of the models, for a side-by-side table. */
+  @PostMapping("/projects/{id}/compare")
+  public List<IdpService.Validation> compare(@PathVariable UUID id, @RequestBody CompareRequest req, @AuthenticationPrincipal Jwt jwt) {
+    return idp.compare(id, req.models(), user(jwt));
+  }
+
+  // ---- review --------------------------------------------------------------------------------
+
+  /** Extractions that a person still has to check (a flagged value, not reviewed yet). */
+  @GetMapping("/projects/{id}/review")
+  public List<RunDto> reviewQueue(@PathVariable UUID id) {
+    return idp.reviewQueue(id).stream().map(this::runDto).toList();
+  }
+
+  /** The reviewer's values for one run; with saveAsTestCase they become the document's expected values. */
+  @PostMapping("/runs/{id}/review")
+  public RunDto review(@PathVariable UUID id, @RequestBody ReviewRequest req, @AuthenticationPrincipal Jwt jwt) {
+    return runDto(idp.review(id, req.values(), req.saveAsTestCase(), user(jwt)));
+  }
+
   private RunDto runDto(ExtractionRun r) {
     return new RunDto(r.id, r.documentId, r.modelId, r.extractorType, r.status, tree(r.rawJson), tree(r.normalizedJson), tree(r.detailsJson),
         r.error, r.totalTokens, r.latencyMs, r.processInstanceKey,
-        r.processInstanceKey == null ? null : camunda.operateUrl(r.processInstanceKey), r.startedBy, r.startedAt);
+        r.processInstanceKey == null ? null : camunda.operateUrl(r.processInstanceKey), r.startedBy, r.startedAt,
+        r.kind, r.reviewedBy, r.reviewedAt, tree(r.correctionsJson));
   }
 
   private JsonNode tree(String s) {

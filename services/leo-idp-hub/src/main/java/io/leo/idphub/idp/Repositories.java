@@ -20,6 +20,7 @@ public final class Repositories {
 
   public interface Runs extends JpaRepository<ExtractionRun, UUID> {
     List<ExtractionRun> findTop50ByProjectIdOrderByStartedAtDesc(UUID projectId);
+    List<ExtractionRun> findByProjectIdAndKindOrderByStartedAtDesc(UUID projectId, String kind);
   }
 
   public interface Templates extends JpaRepository<TemplateVersion, UUID> {

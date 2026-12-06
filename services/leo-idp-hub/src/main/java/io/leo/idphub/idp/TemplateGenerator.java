@@ -45,7 +45,13 @@ public class TemplateGenerator {
   public String fieldsJson(List<Field> fields) {
     ArrayNode items = json.createArrayNode();
     for (Field f : fields) {
-      items.addObject().put("name", f.name).put("type", f.type.name()).put("prompt", f.prompt.strip()).put("required", f.required);
+      ObjectNode item = items.addObject().put("name", f.name).put("type", f.type.name()).put("prompt", f.prompt.strip()).put("required", f.required);
+      // Rules are sent only when set, so a field without rules is the same JSON as before they existed.
+      if (f.pattern != null && !f.pattern.isBlank()) item.put("pattern", f.pattern);
+      if (!f.allowed().isEmpty()) {
+        ArrayNode allowed = item.putArray("allowedValues");
+        f.allowed().forEach(allowed::add);
+      }
     }
     return items.toString();
   }
@@ -65,6 +71,18 @@ public class TemplateGenerator {
     };
   }
 
+  /** FEEL condition that is true when the (typed) value of a STRING field breaks its regex or allowed values; mirrors {@link ResultNormalizer#invalid}. */
+  static String invalidFeel(Field f) {
+    String v = "get value(extractedData, " + feelString(f.name) + ")";
+    List<String> checks = new java.util.ArrayList<>();
+    if (f.pattern != null && !f.pattern.isBlank()) checks.add("not(matches(v, " + feelString(f.pattern) + "))");
+    if (!f.allowed().isEmpty()) {
+      String list = f.allowed().stream().map(a -> feelString(a.toLowerCase(Locale.ROOT))).collect(Collectors.joining(", "));
+      checks.add("not(list contains([" + list + "], lower case(v)))");
+    }
+    return "{v: " + v + ", bad: v != null and v instance of string and (" + String.join(" or ", checks) + ")}.bad";
+  }
+
   /**
    * Result expression of the published template: typed values in {@code extractedData}; names of
    * required fields that came back empty in {@code extractionMissingFields}; names of values the model
@@ -82,8 +100,16 @@ public class TemplateGenerator {
         + "  extractionLowConfidenceFields: (for n in [" + all + "] return {d: get value(fieldDetails, n), v: get value(extractedData, n),"
         + " low: v != null and d != null and ((d.confidence != null and d.confidence < " + t + ") or d.grounded = false),"
         + " r: if low then n else null}.r)[item != null],\n"
+        + "  extractionInvalidFields: " + invalidFieldsFeel(fields) + ",\n"
         + "  extractionDetails: fieldDetails,\n"
         + "  extractionMetadata: metadata\n}";
+  }
+
+  static String invalidFieldsFeel(List<Field> fields) {
+    List<Field> ruled = fields.stream().filter(Field::hasRules).toList();
+    if (ruled.isEmpty()) return "[]";
+    return "([" + ruled.stream().map(f -> "if " + invalidFeel(f) + " then " + feelString(f.name) + " else null").collect(Collectors.joining(", "))
+        + "])[item != null]";
   }
 
   static String feelString(String s) {
@@ -291,7 +317,7 @@ public class TemplateGenerator {
             <bpmn:sequenceFlow id="F_Start" sourceRef="Start" targetRef="Task_Extract" />
             <bpmn:sequenceFlow id="F_ToGateway" sourceRef="Task_Extract" targetRef="Gw_Complete" />
             <bpmn:sequenceFlow id="F_Complete" name="yes" sourceRef="Gw_Complete" targetRef="End_Extracted">
-              <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=count(extractionMissingFields) = 0 and count(extractionLowConfidenceFields) = 0</bpmn:conditionExpression>
+              <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=count(extractionMissingFields) = 0 and count(extractionLowConfidenceFields) = 0 and count(extractionInvalidFields) = 0</bpmn:conditionExpression>
             </bpmn:sequenceFlow>
             <bpmn:sequenceFlow id="F_Incomplete" name="no" sourceRef="Gw_Complete" targetRef="Task_Review" />
             <bpmn:sequenceFlow id="F_Failed" sourceRef="Boundary_Failed" targetRef="Task_Review" />

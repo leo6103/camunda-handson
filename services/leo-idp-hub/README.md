@@ -10,9 +10,10 @@ Hub), login through the same Keycloak realm as Hub/Operate.
 |---|---|
 | IDP projects | create with model (gpt-4.1, gpt-4.1-mini, gpt-4o, gpt-4o-mini) and engine (Fast extract = PDFBox text, Multimodal) |
 | Upload documents | PDF / images, stored in the hub's Postgres |
-| Extract data | fields = name + **type** (string, number, date, boolean) + prompt + required; *Extract document* runs the cluster's IDP connector; expected values; *Save as test case* |
-| Validate extraction | re-runs all test cases, per-field pass/fail and accuracy |
-| *(not in Hub)* Evidence and review | every value shows its page, the quote and whether the quote is really in the document, plus how sure the model was; below the project's **review threshold** (default 90%) or with an invented quote, the value is flagged and processes built from the template route it to "Review extraction" |
+| Extract data | fields = name + **type** (string, number, date, boolean) + prompt + required (string fields also take **allowed values** and a **pattern**); *Extract document* runs the cluster's IDP connector; expected values; *Save as test case* |
+| Validate extraction | re-runs all test cases, per-field pass/fail and accuracy; *Compare models* runs them with two to four models side by side (accuracy per field, tokens, latency) |
+| *(not in Hub)* Review | the queue of extractions with a flagged value; a person fixes the values next to the document and *Save as test case* turns them into the document's expected values |
+| *(not in Hub)* Evidence and review | every value shows its page, the quote and whether the quote is really in the document, plus how sure the model was; each field gets a **verdict** (see below) and processes built from the template route a document with any flagged field to "Review extraction" |
 | Versions / Publish | versioned element template (JSON); each version is **published into Camunda Hub automatically** (see below), or download it for Desktop Modeler |
 | *(not in Hub)* Create process | generates a BPMN from a published version, deploys it, starts it with a document, follows the instance |
 | *(not in Hub)* Runs | every extraction with tokens and latency |
@@ -44,6 +45,47 @@ Design choices that differ from Camunda Hub:
   Java for design-time results; `TemplateFeelTest` runs the real FEEL engine on both.
 - **Templates in the hub's own DB**, versioned; the process generator rebuilds the field list from the published
   template, so later edits to the project never change a deployed process.
+
+## The verdict of a field (validation status)
+
+Production has no expected value to compare with, so each value is judged by what the extraction itself tells us.
+`normalized.validation` in a run holds, per field, a `status` and the `reasons`:
+
+| status | meaning |
+|---|---|
+| `OK` | there is a value and it passed every check |
+| `EMPTY` | no value and none was required: nothing to look at |
+| `REVIEW` | a person should look; `reasons` lists every cause |
+
+| reason | when |
+|---|---|
+| `REQUIRED_MISSING` | required field with no value (a value that does not fit its type counts as no value) |
+| `LOW_CONFIDENCE` | lowest token probability inside the value is below the project's review threshold |
+| `QUOTE_NOT_FOUND` | the quote the model gave is not in the document (it made up its evidence) |
+| `PATTERN_MISMATCH` | the value does not contain a match of the field's regular expression |
+| `NOT_ALLOWED_VALUE` | the value is not in the field's allowed values (compared ignoring case) |
+
+`needsReview` is true when any field is `REVIEW`. The same rule runs in the published template's FEEL, which returns the
+names in `extractionMissingFields`, `extractionLowConfidenceFields` and `extractionInvalidFields`; the generated process
+goes to "Review extraction" unless all three are empty. `TemplateFeelTest` runs the real FEEL engine on both sides.
+
+Rules (allowed values, pattern) are for string fields only: number, date and boolean are already limited by their type.
+A value that breaks a rule is **kept** (so the reviewer sees what the model said), unlike a value that does not fit its type,
+which becomes null. The connector also tells the model the rules in the prompt (`leo-idp-connector` >= this version;
+fields without rules produce the same JSON as before, so an older connector keeps working until rules are used).
+
+## Review, test cases and model comparison
+
+- **Review queue** (`GET /api/projects/{id}/review`): the latest extraction per document that a person made in the hub
+  (runs of kind `EXTRACT`; test-case and comparison runs never enter), finished, flagged and not reviewed yet.
+  `POST /api/runs/{id}/review {values, saveAsTestCase}` stores what the reviewer settled on with the run (`corrections`)
+  and, with `saveAsTestCase`, writes them as the document's expected values. Blank means "no value in the document".
+- **Model comparison** (`POST /api/projects/{id}/compare {models}`): runs every test case once per model (a model listed
+  twice runs once) and returns one validation per model with per-field scores, tokens and average latency. Runs are kept
+  with `kind = COMPARE`. Costs are not shown: the connector reports total tokens, not input and output separately.
+- Known gaps: the queue covers extractions made in the hub; instances started in the cluster by a generated process
+  wait in Tasklist as "Review extraction" and are not pulled back into the hub yet. Results of a comparison are not
+  stored as a history, only the runs are.
 
 ## Publishing into Camunda Hub (automatic)
 Publishing a version here also creates/updates the element-template file `<project>.json` in the Hub project **Leo IDP Hub**
