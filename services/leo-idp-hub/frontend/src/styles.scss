@@ -187,3 +187,15 @@ tr:hover .lh-row-actions, tr:focus-within .lh-row-actions { opacity: 1; }
 .cds--menu-item__label { font-size: 14px; }
 .lh-bar-right .cds--menu-button__trigger { inline-size: auto; min-inline-size: 0; }
 .lh-unviewable { display: flex; flex-direction: column; gap: .6rem; align-items: flex-start; padding: 2rem 1rem; min-height: 20rem; justify-content: center; }
+
+/* Toggle (Required): Carbon's focusable 1px button is absolutely positioned; without a positioned ancestor it sat at
+   the bottom of the page, outside the scrolling field list, and focusing it on click scrolled the whole page there. */
+.cds--toggle { position: relative; }
+.lh-fields-scroll { position: relative; }
+/* Hub's look: black when on, focus ring only for the keyboard */
+.cds--toggle__switch--checked { background-color: $text; }
+.cds--toggle__check { fill: $text; }
+/* Carbon draws its focus ring as an outline on the switch's ::after, on every focus (also a mouse click) */
+.cds--toggle__button:focus + .cds--toggle__label .cds--toggle__switch::after,
+.cds--toggle:not(.cds--toggle--disabled):active .cds--toggle__switch::after { outline: none; }
+.cds--toggle__button:focus-visible + .cds--toggle__label .cds--toggle__switch::after { outline: 2px solid $text; outline-offset: 1px; }
