@@ -72,11 +72,11 @@ cd frontend && npm install --workspaces=false && npm run dev       # UI on :5173
 
 ```bash
 set -a; . .creds/.env.platform; . .creds/.env.cf-access.camunda-agent; set +a
-node services/leo-idp-hub/e2e/e2e.mjs            # against https://camunda-leohub.leo6103.com
+node services/leo-idp-hub/e2e/e2e.mjs            # against https://camunda-leo-idp-hub.leo6103.com
 scripts/redeploy-leo-idp-hub.sh                  # rebuild + restart only this service on the VPS
 ```
 
-Deployed on the VPS as `camunda-leohub.leo6103.com` (behind Cloudflare Access), see `platform/README.md`.
+Deployed on the VPS as `camunda-leo-idp-hub.leo6103.com` (behind Cloudflare Access), see `platform/README.md`.
 Runs in about 330 MB (JVM capped at 400 MB) plus 60 MB for its Postgres.
 
 ## Known limits (PoC)

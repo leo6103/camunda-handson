@@ -44,7 +44,7 @@ echo "$CLIENTS" | while read -r cid var; do
 done
 
 # leo-idp-hub front end: public client (authorization code + PKCE), same realm, so one login for Hub, Operate and leo-idp-hub.
-LH_URL=https://camunda-leohub.leo6103.com
+LH_URL=https://camunda-leo-idp-hub.leo6103.com
 lh_body=$(jq -n --arg u "$LH_URL" '{clientId:"leo-idp-hub", name:"Leo IDP Hub", enabled:true, protocol:"openid-connect",
   publicClient:true, standardFlowEnabled:true, directAccessGrantsEnabled:false, implicitFlowEnabled:false,
   redirectUris:[($u+"/*"),"http://localhost:5173/*"], webOrigins:[$u,"http://localhost:5173"],

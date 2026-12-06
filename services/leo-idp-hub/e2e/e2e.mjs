@@ -8,7 +8,7 @@
 // backend validates it like a browser token). Cloudflare Access is passed with the agent service token.
 import { readFileSync } from 'node:fs';
 
-const BASE = process.env.BASE_URL ?? 'https://camunda-leohub.leo6103.com';
+const BASE = process.env.BASE_URL ?? 'https://camunda-leo-idp-hub.leo6103.com';
 const KC = process.env.KEYCLOAK_URL ?? 'https://camunda-auth.leo6103.com/auth/realms/camunda-platform/protocol/openid-connect/token';
 const SAMPLES = new URL('../../../processes/invoice-approval/samples/', import.meta.url);
 const cf = process.env.CF_ACCESS_CLIENT_ID
