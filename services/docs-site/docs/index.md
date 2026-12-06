@@ -1,22 +1,26 @@
 ---
 slug: /
-title: Camunda, read top-down
+title: Introduction & why I built this
 displayed_sidebar: null
 ---
 
-# Camunda, read top-down
+# Introduction & why I built this
 
-I saw the **Product Builder, IDP & RPA** opening at Camunda and wanted to understand the product from the inside
-before talking about it. So I spent a week on one question:
+Hi, I'm Leo, a full-stack software engineer from Vietnam with 4.5 years of experience building SaaS products and
+taking them to market.
 
-> How does a document become structured data inside a Camunda process, and where does it go wrong?
+Last week I read the opening for a **Product Builder in Camunda's IDP & RPA pod** and recognised the way I like to
+work: go straight at the problem, make the call, and use modern AI tools to turn an idea into something that runs,
+quickly, without lowering the engineering bar.
 
-I ran the whole platform myself (Camunda 8.10 self-managed on a VPS), read how its blocks talk to each other, then
-rebuilt the IDP project at a small scale with a few improvements where something felt missing. Everything below runs
-live: [the hub](https://camunda-leo-idp-hub.leo6103.com), [the dashboard](https://camunda-grafana.leo6103.com),
+Instead of sending a standard application, I decided to try the product myself. In a few days I pulled the source
+and the public Docker images, set up Camunda 8 Self-Managed on my own server, and built a mini-project that rebuilds
+the IDP project: my own UI and backend, integrated directly with Camunda Hub and the orchestration core, plus a few
+small improvements that make extracting data from unstructured documents easier to trust and to work with.
+
+This page sums up how I approached the system, the small improvements I tried, and the prototype I built. It all runs
+live: [the prototype](https://camunda-leo-idp-hub.leo6103.com), [its dashboard](https://camunda-grafana.leo6103.com),
 [the source](https://github.com/leo6103/camunda-handson).
-
-<!-- TODO(leo): adjust the wording to your own voice -->
 
 ## Camunda 8 in one picture
 
