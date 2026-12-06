@@ -83,9 +83,16 @@ fields without rules produce the same JSON as before, so an older connector keep
 - **Model comparison** (`POST /api/projects/{id}/compare {models}`): runs every test case once per model (a model listed
   twice runs once) and returns one validation per model with per-field scores, tokens and average latency. Runs are kept
   with `kind = COMPARE`. Costs are not shown: the connector reports total tokens, not input and output separately.
-- Known gaps: the queue covers extractions made in the hub; instances started in the cluster by a generated process
-  wait in Tasklist as "Review extraction" and are not pulled back into the hub yet. Results of a comparison are not
-  stored as a history, only the runs are.
+- **Instances of generated processes** join the queue too. Starting one from the hub (`POST /api/processes/{id}/instances`)
+  keeps the uploaded document (`source = PROCESS`, hidden from the sample documents) and a run of kind `PROCESS` that is
+  `RUNNING`. Each time the queue is read, running ones are looked up in the cluster: when the process has its
+  `extractedData` the run gets the same verdicts as a hub extraction, and an instance that ended without a result is
+  marked failed. Reviewing such a run also completes the instance's open "Review extraction" user task with the
+  reviewed values (`reviewedData`, `reviewedBy`); if that fails it is logged and the review is still stored.
+  Instances started by other systems (not through the hub) are not known to the hub and stay in Tasklist only.
+- **Saved results**: the last validation and the last comparison of a project are stored (`idp_validation`) and read
+  back with `GET /api/projects/{id}/validation`, so the Validate screen is the same after a reload. Only the latest of
+  each is kept; the individual runs stay in Runs.
 
 ## Publishing into Camunda Hub (automatic)
 Publishing a version here also creates/updates the element-template file `<project>.json` in the Hub project **Leo IDP Hub**

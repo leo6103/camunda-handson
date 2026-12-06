@@ -120,7 +120,7 @@ class TemplateGeneratorTest {
 
     Repositories.Projects repo = mock(Repositories.Projects.class);
     when(repo.findById(live.id)).thenReturn(Optional.of(live));
-    IdpService svc = new IdpService(repo, null, null, null, null, null, gen, null, null, json);
+    IdpService svc = new IdpService(repo, null, null, null, null, null, null, gen, null, null, json);
 
     // later edits to the live project must not change what the version deploys
     live.fields.get(0).prompt = "changed after publishing";
@@ -155,7 +155,7 @@ class TemplateGeneratorTest {
     tv.extractorType = live.extractorType;
     Repositories.Projects repo = mock(Repositories.Projects.class);
     when(repo.findById(live.id)).thenReturn(Optional.of(live));
-    IdpService svc = new IdpService(repo, null, null, null, null, null, gen, null, null, json);
+    IdpService svc = new IdpService(repo, null, null, null, null, null, null, gen, null, null, json);
     live.fields.get(0).pattern = "changed after publishing";
     live.fields.get(1).allowedValues = null;
 

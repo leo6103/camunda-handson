@@ -13,7 +13,7 @@ public final class Repositories {
   }
 
   public interface Documents extends JpaRepository<StoredDocument, UUID> {
-    List<StoredDocument> findByProjectIdOrderByUploadedAtAsc(UUID projectId);
+    List<StoredDocument> findByProjectIdAndSourceOrderByUploadedAtAsc(UUID projectId, String source);
   }
 
   public interface TestCases extends JpaRepository<TestCase, UUID> {}
@@ -21,6 +21,12 @@ public final class Repositories {
   public interface Runs extends JpaRepository<ExtractionRun, UUID> {
     List<ExtractionRun> findTop50ByProjectIdOrderByStartedAtDesc(UUID projectId);
     List<ExtractionRun> findByProjectIdAndKindOrderByStartedAtDesc(UUID projectId, String kind);
+    List<ExtractionRun> findByProjectIdAndKindInOrderByStartedAtDesc(UUID projectId, List<String> kinds);
+    List<ExtractionRun> findByProjectIdAndKindAndStatus(UUID projectId, String kind, String status);
+  }
+
+  public interface Validations extends JpaRepository<SavedValidation, UUID> {
+    Optional<SavedValidation> findFirstByProjectIdAndKindOrderByCreatedAtDesc(UUID projectId, String kind);
   }
 
   public interface Templates extends JpaRepository<TemplateVersion, UUID> {

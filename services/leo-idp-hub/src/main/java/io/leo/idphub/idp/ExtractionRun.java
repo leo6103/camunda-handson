@@ -17,11 +17,13 @@ public class ExtractionRun {
   @Column(name = "normalized_json") public String normalizedJson;
   /** fieldDetails of the connector: page, quote, grounded, confidence per field. */
   @Column(name = "details_json") public String detailsJson;
-  /** EXTRACT (a person extracting in the hub), VALIDATE (test-case run) or COMPARE (model comparison). Only EXTRACT runs enter the review queue. */
+  /** EXTRACT (a person extracting in the hub), VALIDATE (test-case run), COMPARE (model comparison) or PROCESS (an instance of a generated process; status RUNNING until its result is read). EXTRACT and PROCESS runs enter the review queue. */
   public String kind = "EXTRACT";
   public String error;
   @Column(name = "total_tokens") public Integer totalTokens;
   @Column(name = "latency_ms") public Long latencyMs;
+  /** The generated process this run belongs to (kind PROCESS). */
+  @Column(name = "deployment_id") public UUID deploymentId;
   @Column(name = "process_instance_key") public String processInstanceKey;
   @Column(name = "started_by") public String startedBy;
   @Column(name = "started_at") public Instant startedAt = Instant.now();

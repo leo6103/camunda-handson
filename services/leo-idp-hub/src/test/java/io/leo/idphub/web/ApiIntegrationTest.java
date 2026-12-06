@@ -434,4 +434,81 @@ class ApiIntegrationTest {
     mvc.perform(post("/api/projects/" + pid + "/compare").with(demo).contentType(MediaType.APPLICATION_JSON)
         .content("{\"models\":[\"gpt-4.1\",\"claude-opus\"]}")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.message", containsString("unknown model")));
   }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void theLastValidationAndComparisonSurviveAReload() throws Exception {
+    String pid = project("Saved results");
+    mvc.perform(get("/api/projects/" + pid + "/validation").with(demo))
+        .andExpect(jsonPath("$.validation").value(nullValue())).andExpect(jsonPath("$.comparison", hasSize(0)));
+    mvc.perform(put("/api/projects/" + pid + "/fields").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"fields\":[{\"name\":\"fullName\",\"prompt\":\"p\"}]}")).andExpect(status().isOk());
+    String did = document(pid, "cv.pdf");
+    mvc.perform(put("/api/documents/" + did + "/test-case").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"fullName\":\"Leo\"}")).andExpect(status().isOk());
+    clusterAnswers("{\"fullName\":\"Leo\"}", "{}");
+    mvc.perform(post("/api/projects/" + pid + "/validate").with(demo)).andExpect(status().isOk());
+    mvc.perform(post("/api/projects/" + pid + "/compare").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"models\":[\"gpt-4.1\",\"gpt-4.1-mini\"]}")).andExpect(status().isOk());
+    // a later validation replaces the earlier one
+    clusterAnswers("{\"fullName\":\"Someone\"}", "{}");
+    mvc.perform(post("/api/projects/" + pid + "/validate").with(demo)).andExpect(status().isOk());
+
+    mvc.perform(get("/api/projects/" + pid + "/validation").with(demo))
+        .andExpect(jsonPath("$.validation.accuracy").value(0.0))
+        .andExpect(jsonPath("$.validation.cases[0].fileName").value("cv.pdf"))
+        .andExpect(jsonPath("$.comparison", hasSize(2)))
+        .andExpect(jsonPath("$.comparison[1].modelId").value("gpt-4.1-mini"))
+        .andExpect(jsonPath("$.comparison[0].accuracy").value(1.0));
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void anInstanceOfAGeneratedProcessEntersTheReviewQueueAndIsCompletedByTheReview() throws Exception {
+    String pid = project("Process review");
+    mvc.perform(put("/api/projects/" + pid + "/fields").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"fields\":[{\"name\":\"fullName\",\"prompt\":\"p\",\"required\":true}]}")).andExpect(status().isOk());
+    String version = body(mvc.perform(post("/api/projects/" + pid + "/versions").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{}")).andExpect(status().isCreated())).path("id").asText();
+    when(camunda.deploy(argThat(m -> m.containsKey("pr-intake.bpmn")))).thenReturn(json.readTree(
+        "{\"deployments\":[{\"processDefinition\":{\"processDefinitionKey\":\"2251799813000777\",\"processDefinitionVersion\":1}}]}"));
+    String dep = body(mvc.perform(post("/api/versions/" + version + "/processes").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"processId\":\"pr-intake\"}")).andExpect(status().isCreated())).path("id").asText();
+    when(camunda.createInstance(eq("pr-intake"), anyMap(), eq(false), anyList()))
+        .thenReturn(json.readTree("{\"processInstanceKey\":\"2251799813555\"}"));
+    mvc.perform(multipart("/api/processes/" + dep + "/instances")
+        .file(new MockMultipartFile("file", "scan.pdf", "application/pdf", "%PDF-1.4 x".getBytes(StandardCharsets.UTF_8))).with(demo))
+        .andExpect(status().isCreated());
+
+    // still running: nothing to review, the sample documents stay clean of it
+    when(camunda.search(eq("/process-instances/search"), anyMap())).thenReturn(json.readTree("{\"items\":[{\"state\":\"ACTIVE\"}]}"));
+    when(camunda.search(eq("/element-instances/search"), anyMap())).thenReturn(json.readTree("{\"items\":[]}"));
+    when(camunda.search(eq("/incidents/search"), anyMap())).thenReturn(json.readTree("{\"items\":[]}"));
+    when(camunda.search(eq("/variables/search"), anyMap())).thenReturn(json.readTree("{\"items\":[]}"));
+    mvc.perform(get("/api/projects/" + pid + "/review").with(demo)).andExpect(jsonPath("$", hasSize(0)));
+    mvc.perform(get("/api/projects/" + pid + "/documents").with(demo)).andExpect(jsonPath("$", hasSize(0)));
+
+    // the connector finished; the quote is not in the document, so the process waits in "Review extraction"
+    when(camunda.search(eq("/variables/search"), anyMap())).thenReturn(json.readTree("""
+        {"items":[
+          {"name":"extractedData","value":"{\\"fullName\\":\\"Leo\\"}"},
+          {"name":"extractionDetails","value":"{\\"fullName\\":{\\"page\\":1,\\"quote\\":\\"q\\",\\"grounded\\":false,\\"confidence\\":0.99}}"},
+          {"name":"extractionMetadata","value":"{\\"tokenUsage\\":42}"},
+          {"name":"extractionLowConfidenceFields","value":"[\\"fullName\\"]"}]}"""));
+    JsonNode queue = body(mvc.perform(get("/api/projects/" + pid + "/review").with(demo)).andExpect(jsonPath("$", hasSize(1))));
+    JsonNode run = queue.get(0);
+    assertThat(run.path("kind").asText()).isEqualTo("PROCESS");
+    assertThat(run.path("processInstanceKey").asText()).isEqualTo("2251799813555");
+    assertThat(run.path("totalTokens").asInt()).isEqualTo(42);
+    assertThat(run.path("normalized").path("data").path("fullName").asText()).isEqualTo("Leo");
+    assertThat(run.path("normalized").path("validation").path("fullName").path("reasons").get(0).asText()).isEqualTo("QUOTE_NOT_FOUND");
+    mvc.perform(get("/api/documents/" + run.path("documentId").asText() + "/content").with(demo)).andExpect(status().isOk());
+
+    // reviewing hands the values back to the waiting user task
+    when(camunda.search(eq("/user-tasks/search"), anyMap())).thenReturn(json.readTree("{\"items\":[{\"userTaskKey\":\"77\"}]}"));
+    mvc.perform(post("/api/runs/" + run.path("id").asText() + "/review").with(demo).contentType(MediaType.APPLICATION_JSON)
+        .content("{\"values\":{\"fullName\":\"Phan Khoi Nguyen\"},\"saveAsTestCase\":false}")).andExpect(status().isOk());
+    verify(camunda).completeReviewTask(eq("2251799813555"), argThat(v -> v.containsKey("reviewedData")));
+    mvc.perform(get("/api/projects/" + pid + "/review").with(demo)).andExpect(jsonPath("$", hasSize(0)));
+  }
 }

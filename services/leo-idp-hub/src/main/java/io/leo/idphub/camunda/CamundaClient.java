@@ -90,6 +90,14 @@ public class CamundaClient {
         .body(Map.of("filter", filter, "page", Map.of("limit", 100))).retrieve().body(JsonNode.class);
   }
 
+  /** Completes the open "Review extraction" user task of an instance with the reviewer's values (no-op when none is open). */
+  public void completeReviewTask(String processInstanceKey, Map<String, Object> variables) {
+    JsonNode task = search("/user-tasks/search", Map.of("processInstanceKey", processInstanceKey, "state", "CREATED")).path("items").path(0);
+    if (!task.hasNonNull("userTaskKey")) return;
+    rest.post().uri("/user-tasks/{key}/completion", task.get("userTaskKey").asText()).headers(h -> h.setBearerAuth(token()))
+        .contentType(MediaType.APPLICATION_JSON).body(Map.of("variables", variables)).retrieve().toBodilessEntity();
+  }
+
   public void cancelInstance(String key) {
     rest.post().uri("/process-instances/{key}/cancellation", key).headers(h -> h.setBearerAuth(token()))
         .contentType(MediaType.APPLICATION_JSON).body(Map.of()).retrieve().toBodilessEntity();

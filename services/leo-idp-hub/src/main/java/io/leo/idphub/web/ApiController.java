@@ -157,6 +157,15 @@ public class ApiController {
     return idp.validate(id, user(jwt));
   }
 
+  /** What the project's last validation and last model comparison showed, so the Validate screen survives a reload. */
+  @GetMapping("/projects/{id}/validation")
+  public Map<String, Object> lastValidation(@PathVariable UUID id) {
+    Map<String, Object> out = new java.util.LinkedHashMap<>();
+    out.put("validation", idp.lastValidation(id));
+    out.put("comparison", idp.lastComparison(id));
+    return out;
+  }
+
   /** The same test cases run with each of the models, for a side-by-side table. */
   @PostMapping("/projects/{id}/compare")
   public List<IdpService.Validation> compare(@PathVariable UUID id, @RequestBody CompareRequest req, @AuthenticationPrincipal Jwt jwt) {
@@ -249,8 +258,8 @@ public class ApiController {
 
   @PostMapping(path = "/processes/{id}/instances", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   @ResponseStatus(HttpStatus.CREATED)
-  public Map<String, String> start(@PathVariable UUID id, @RequestParam("file") MultipartFile file) throws IOException {
-    String key = idp.startProcess(id, file.getOriginalFilename(), file.getContentType(), file.getBytes());
+  public Map<String, String> start(@PathVariable UUID id, @RequestParam("file") MultipartFile file, @AuthenticationPrincipal Jwt jwt) throws IOException {
+    String key = idp.startProcess(id, file.getOriginalFilename(), file.getContentType(), file.getBytes(), user(jwt));
     return Map.of("processInstanceKey", key, "operateUrl", camunda.operateUrl(key));
   }
 

@@ -31,6 +31,7 @@ public class IdpService {
   private final Repositories.Documents documents;
   private final Repositories.TestCases testCases;
   private final Repositories.Runs runs;
+  private final Repositories.Validations validations;
   private final Repositories.Templates templates;
   private final Repositories.Deployments deployments;
   private final TemplateGenerator generator;
@@ -40,12 +41,13 @@ public class IdpService {
   private final AtomicBoolean testProcessDeployed = new AtomicBoolean(false);
 
   public IdpService(Repositories.Projects projects, Repositories.Documents documents, Repositories.TestCases testCases,
-      Repositories.Runs runs, Repositories.Templates templates, Repositories.Deployments deployments,
+      Repositories.Runs runs, Repositories.Validations validations, Repositories.Templates templates, Repositories.Deployments deployments,
       TemplateGenerator generator, CamundaClient camunda, LeoProperties props, ObjectMapper json) {
     this.projects = projects;
     this.documents = documents;
     this.testCases = testCases;
     this.runs = runs;
+    this.validations = validations;
     this.templates = templates;
     this.deployments = deployments;
     this.generator = generator;
@@ -161,7 +163,7 @@ public class IdpService {
 
   public List<StoredDocument> documents(UUID projectId) {
     project(projectId);
-    return documents.findByProjectIdOrderByUploadedAtAsc(projectId);
+    return documents.findByProjectIdAndSourceOrderByUploadedAtAsc(projectId, "SAMPLE");
   }
 
   public StoredDocument document(UUID id) {
@@ -306,11 +308,45 @@ public class IdpService {
 
   /** Re-runs every document that has a test case with the current fields and model, field by field. */
   public Validation validate(UUID projectId, String user) {
-    return validate(projectId, user, null, "VALIDATE");
+    Validation v = runValidation(projectId, user, null, "VALIDATE");
+    saveValidation(projectId, "VALIDATE", v, user);
+    return v;
+  }
+
+  /** The last validation of the project, or null when none was run yet. */
+  public Validation lastValidation(UUID projectId) {
+    return lastSaved(projectId, "VALIDATE", new TypeReference<Validation>() {});
+  }
+
+  /** The last model comparison of the project (empty when none was run yet). */
+  public List<Validation> lastComparison(UUID projectId) {
+    List<Validation> l = lastSaved(projectId, "COMPARE", new TypeReference<List<Validation>>() {});
+    return l == null ? List.of() : l;
+  }
+
+  private <T> T lastSaved(UUID projectId, String kind, TypeReference<T> type) {
+    project(projectId);
+    return validations.findFirstByProjectIdAndKindOrderByCreatedAtDesc(projectId, kind).map(sv -> {
+      try {
+        return json.readValue(sv.resultJson, type);
+      } catch (Exception e) {
+        log.warn("cannot read saved {} of project {}", kind, projectId, e);
+        return (T) null;
+      }
+    }).orElse(null);
+  }
+
+  private void saveValidation(UUID projectId, String kind, Object result, String user) {
+    SavedValidation sv = new SavedValidation();
+    sv.projectId = projectId;
+    sv.kind = kind;
+    sv.resultJson = write(result);
+    sv.createdBy = user;
+    validations.save(sv);
   }
 
   /** The same with another model; {@code kind} says where the runs are recorded from (VALIDATE or COMPARE). */
-  public Validation validate(UUID projectId, String user, String modelOverride, String kind) {
+  private Validation runValidation(UUID projectId, String user, String modelOverride, String kind) {
     Project p = project(projectId);
     String model = modelOverride == null ? p.modelId : modelOverride;
     List<CaseResult> cases = new ArrayList<>();
@@ -353,7 +389,8 @@ public class IdpService {
     if (models.size() > 4) throw bad("compare at most four models at a time");
     for (String m : models) if (!props.idp().models().contains(m)) throw bad("unknown model " + m);
     List<Validation> out = new ArrayList<>();
-    for (String m : models.stream().distinct().toList()) out.add(validate(projectId, user, m, "COMPARE"));
+    for (String m : models.stream().distinct().toList()) out.add(runValidation(projectId, user, m, "COMPARE"));
+    saveValidation(projectId, "COMPARE", out, user);
     return out;
   }
 
@@ -365,8 +402,9 @@ public class IdpService {
    */
   public List<ExtractionRun> reviewQueue(UUID projectId) {
     project(projectId);
+    refreshProcessRuns(projectId);
     Map<UUID, ExtractionRun> latest = new LinkedHashMap<>();
-    for (ExtractionRun r : runs.findByProjectIdAndKindOrderByStartedAtDesc(projectId, "EXTRACT")) latest.putIfAbsent(r.documentId, r);
+    for (ExtractionRun r : runs.findByProjectIdAndKindInOrderByStartedAtDesc(projectId, List.of("EXTRACT", "PROCESS"))) latest.putIfAbsent(r.documentId, r);
     return latest.values().stream()
         .filter(r -> "COMPLETED".equals(r.status) && r.reviewedAt == null && needsReview(r))
         .toList();
@@ -398,6 +436,14 @@ public class IdpService {
     run.reviewedBy = user;
     run.reviewedAt = Instant.now();
     if (saveAsTestCase) saveTestCase(run.documentId, settled, user);
+    if ("PROCESS".equals(run.kind) && run.processInstanceKey != null) {
+      // The instance waits in "Review extraction": hand the reviewed values back to it so it can finish.
+      try {
+        camunda.completeReviewTask(run.processInstanceKey, Map.of("reviewedData", settled, "reviewedBy", user));
+      } catch (Exception e) {
+        log.warn("could not complete the review task of instance {}", run.processInstanceKey, e);
+      }
+    }
     return runs.save(run);
   }
 
@@ -496,11 +542,78 @@ public class IdpService {
   }
 
   /** Starts the deployed process with an uploaded document, like any business system would. */
-  public String startProcess(UUID deploymentId, String fileName, String contentType, byte[] content) {
+  @Transactional
+  public String startProcess(UUID deploymentId, String fileName, String contentType, byte[] content, String user) {
     ProcessDeployment pd = processDeployment(deploymentId);
-    JsonNode ref = camunda.uploadDocument(content, fileName, contentType == null ? "application/pdf" : contentType);
+    TemplateVersion tv = version(pd.templateVersionId);
+    String type = contentType == null || contentType.isBlank() ? "application/pdf" : contentType;
+    JsonNode ref = camunda.uploadDocument(content, fileName, type);
     JsonNode res = camunda.createInstance(pd.processId, Map.of("document", ref, "sourceFile", fileName), false, List.of());
-    return res.path("processInstanceKey").asText();
+    String key = res.path("processInstanceKey").asText();
+    // Keep the document and a run for the instance: when the process asks for a review it shows up in the review queue.
+    StoredDocument d = new StoredDocument();
+    d.projectId = tv.projectId;
+    d.fileName = fileName;
+    d.contentType = type;
+    d.sizeBytes = content.length;
+    d.content = content;
+    d.uploadedBy = user;
+    d.source = "PROCESS";
+    documents.save(d);
+    ExtractionRun run = new ExtractionRun();
+    run.projectId = tv.projectId;
+    run.documentId = d.id;
+    run.deploymentId = pd.id;
+    run.modelId = tv.modelId;
+    run.extractorType = tv.extractorType;
+    run.kind = "PROCESS";
+    run.status = "RUNNING";
+    run.processInstanceKey = key;
+    run.startedBy = user;
+    runs.save(run);
+    return key;
+  }
+
+  /**
+   * Reads the result of the instances still running: once the process has its extraction variables the run gets the
+   * same verdicts as a run made in the hub; an instance that ended without a result is marked failed.
+   */
+  void refreshProcessRuns(UUID projectId) {
+    for (ExtractionRun run : runs.findByProjectIdAndKindAndStatus(projectId, "PROCESS", "RUNNING")) {
+      try {
+        Map<String, Object> inst = instance(run.processInstanceKey);
+        JsonNode vars = json.valueToTree(inst.get("variables"));
+        String state = String.valueOf(inst.get("state"));
+        if (vars.path("extractedData").isObject()) {
+          JsonNode data = vars.get("extractedData");
+          Project p = projectAsPublished(version(processDeployment(run.deploymentId).templateVersionId));
+          Map<String, Object> typed = new LinkedHashMap<>();
+          for (Field f : p.fields) typed.put(f.name, ResultNormalizer.value(f.type, data.get(f.name)));
+          JsonNode details = vars.path("extractionDetails");
+          Map<String, ResultNormalizer.FieldValidation> verdict = ResultNormalizer.validation(p.fields, typed, details, p.confidenceThreshold);
+          ObjectNode out = json.createObjectNode();
+          out.set("data", json.valueToTree(typed));
+          out.set("missingRequired", vars.path("extractionMissingFields").isArray() ? vars.get("extractionMissingFields") : json.createArrayNode());
+          out.set("lowConfidence", vars.path("extractionLowConfidenceFields").isArray() ? vars.get("extractionLowConfidenceFields") : json.createArrayNode());
+          out.set("invalid", vars.path("extractionInvalidFields").isArray() ? vars.get("extractionInvalidFields") : json.createArrayNode());
+          out.set("validation", json.valueToTree(verdict));
+          out.put("needsReview", ResultNormalizer.needsReview(verdict));
+          run.status = "COMPLETED";
+          run.rawJson = data.toString();
+          run.normalizedJson = out.toString();
+          if (details.isObject()) run.detailsJson = details.toString();
+          if (vars.path("extractionMetadata").path("tokenUsage").isNumber()) run.totalTokens = vars.get("extractionMetadata").get("tokenUsage").asInt();
+          run.latencyMs = System.currentTimeMillis() - run.startedAt.toEpochMilli();
+          runs.save(run);
+        } else if (vars.has("extractionError") || (!"ACTIVE".equals(state) && !"UNKNOWN".equals(state))) {
+          run.status = "FAILED";
+          run.error = truncate(vars.path("extractionError").asText("the instance ended without an extraction result"), 2000);
+          runs.save(run);
+        }
+      } catch (Exception e) {
+        log.warn("cannot read instance {} of run {}", run.processInstanceKey, run.id, e);
+      }
+    }
   }
 
   /** State, current/finished elements, variables and incidents of one instance (from secondary storage). */

@@ -29,10 +29,12 @@ export default function ProjectPage() {
 
   const load = useCallback(async () => {
     try {
-      const [p, d, q] = await Promise.all([api.get(`/projects/${id}`), api.get(`/projects/${id}/documents`), api.get(`/projects/${id}/review`)]);
+      const [p, d, q, v] = await Promise.all([api.get(`/projects/${id}`), api.get(`/projects/${id}/documents`), api.get(`/projects/${id}/review`), api.get(`/projects/${id}/validation`)]);
       setProject(p);
       setDocuments(d);
       setReviewQueue(q);
+      setValidation((cur) => cur ?? v.validation ?? null);
+      setComparison((cur) => cur ?? (v.comparison?.length ? v.comparison : null));
     } catch (e) { notify('error', 'Cannot load project', e.message); }
   }, [id, notify]);
   useEffect(() => { load(); }, [load]);
