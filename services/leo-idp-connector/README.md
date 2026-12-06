@@ -47,7 +47,7 @@ docker run --rm -v "$PWD":/src -v leo-m2:/root/.m2 -w /src maven:3.9-eclipse-tem
 scripts/redeploy.sh leo-idp-connector        # rebuild + restart on the VPS (tests run in the image build)
 ```
 Runtime config in `src/main/resources/application.yml`; Keycloak client `leo-idp-connector` (role `connectors`), secrets
-from `.env.connectors` (same file as the platform's connectors) and `.env.leoconnector`. About 330 MB RAM.
+from `.env.connectors` (same file as the platform's connectors) and `.env.leoconnector`. About 430 MB RAM measured after a few runs (heap capped at 320 MB).
 
 Why a separate runtime and not a jar in the `connectors-bundle` image: the bundle is a Spring Boot fat jar with its own
 classloader, a jar dropped next to it shares a flat classpath with Jackson and the SDK, and restarting it would interrupt
