@@ -23,6 +23,8 @@ scripts/redeploy.sh camunda-docs                               # build on the VP
   browser). No IP addresses are stored. The log is on the volume `camunda-docs-visits`, so it survives redeploys.
 - Tag the links you send: `https://camunda-docs.leo6103.com/?ref=camunda-ta` shows up as `ref=camunda-ta`.
 - Only the first page load reaches the server; clicks inside the page (table of contents) do not.
-- Cloudflare Web Analytics (optional, free, no cookies) adds visits, countries, referrers and Core Web Vitals in the
-  Cloudflare dashboard: Analytics & Logs → Web Analytics → Add a site → `camunda-docs.leo6103.com`, automatic setup.
-  The API token in `.creds` has no Web Analytics permission, so this is done by hand.
+- Cloudflare Web Analytics is on for the whole zone `leo6103.com` (RUM setting `on`, automatic setup): Cloudflare
+  injects its cookie-free beacon into every HTML page it proxies, so it also counts views the nginx log misses
+  (JavaScript-side page loads, Core Web Vitals). Dashboard: Analytics & Logs → Web Analytics.
+  `scripts/docs-visits.sh cf [days]` reads the same numbers through the GraphQL Analytics API (last 7 days at most;
+  longer windows filtered by host come back empty).
