@@ -59,6 +59,17 @@ Deploy: `scripts/deploy.sh` syncs `platform/` to `/opt/camunda` and runs `docker
 `.env` on the VPS = `platform/.env.example` + `.creds/.env.platform` + tunnel token. Details and gotchas: `platform/README.md`.
 Compose commands on the VPS: `cd /opt/camunda && docker compose -f docker-compose.vps.yaml ...`.
 
+## If every hostname gives 530 and SSH times out
+
+The VPS is up (`hcloud server describe vps01` says running, CPU metrics move) but its network is gone: seen on
+2026-12-08, inbound packets dropped to 0 at 10:47 UTC with nothing in the kernel log. A soft reboot fixed it; every
+container comes back on its own (restart policies) and the tunnel reconnects in ~1 min.
+
+```bash
+hcloud server metrics vps01 --type network --start <utc> --end <utc> -o json   # network.0.pps.in near 0 = no network
+hcloud server reboot vps01        # ACPI reboot, ~2-3 min until SSH answers
+```
+
 ## If SSH by key stops working
 
 Do not ask for or use passwords. Recover through rescue with the key:
