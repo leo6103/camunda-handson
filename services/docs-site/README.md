@@ -1,5 +1,7 @@
 # docs-site: camunda-docs.leo6103.com
 
+Also served as camunda-pitch.leo6103.com (same container, second tunnel route). Canonical URL stays camunda-docs.
+
 The public write-up, one page: `docs/index.md`. Docusaurus 3 (the tool behind docs.camunda.io), served by nginx.
 Own name and look, no Camunda logo or branding.
 

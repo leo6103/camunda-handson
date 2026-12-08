@@ -23,6 +23,7 @@ changed vs upstream: `diff -r upstream/camunda-distributions/docker-compose/vers
 | `camunda-auth.leo6103.com` | `keycloak:18080` | OIDC login (`/auth/realms/camunda-platform`, public). `/auth/admin` (admin console) is public too, protected only by the Keycloak admin password |
 | `camunda-identity.leo6103.com` | `identity:8084` | Management Identity |
 | `camunda-docs.leo6103.com` | `camunda-docs:8080` | The public write-up (`services/docs-site`, Docusaurus + nginx); visits: `scripts/docs-visits.sh` |
+| `camunda-pitch.leo6103.com` | `camunda-docs:8080` | Same write-up under a second name (was a placeholder Cloudflare Worker `camunda-pitch`; its custom domain was removed 2026-12-08, the Worker script is left unused) |
 | `camunda-leo-idp-hub.leo6103.com` | `leo-idp-hub:8080` | Self-built IDP hub (`services/leo-idp-hub`), logs in with the same Keycloak realm. Public |
 | `camunda-erp.leo6103.com` | `legacy-erp:8080` | Fake legacy web ERP the RPA bot posts invoices into (`services/legacy-erp`, user `clerk`, password `LEGACY_ERP_PASSWORD` in `.creds/.env.platform`). **Behind Cloudflare Access** |
 | ~~`camunda-mail.leo6103.com`~~ | `mailpit:8025` | not routed (see below) |
